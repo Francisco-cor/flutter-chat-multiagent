@@ -55,7 +55,6 @@ class MyApp extends StatelessWidget {
           primary: Color(0xFF4589FF),
           secondary: Color(0xFF6F6F6F),
           surface: Color(0xFF262626),
-          background: Color(0xFF161616),
           error: Color(0xFFFF5252),
         ),
       ),

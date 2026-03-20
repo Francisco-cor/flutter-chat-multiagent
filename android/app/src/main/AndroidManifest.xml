@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Necesario para leer archivos .gguf desde almacenamiento externo -->
+    <!-- Android/data/[pkg]/files/ NO requiere permiso, pero /sdcard/ sí en Android 9 -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
     <application
         android:label="shattie"
         android:name="${applicationName}"

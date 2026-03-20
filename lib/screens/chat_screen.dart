@@ -12,7 +12,7 @@ import '../services/chat_api_service.dart';
 import '../services/database_service.dart';
 import '../services/local_inference_service.dart';
 import '../models/chat_session.dart';
-import 'model_download_sheet.dart';
+import 'model_download_sheet.dart' show ModelNotFoundSheet;
 
 class ChatScreen extends StatefulWidget {
   final ChatSession? existingSession;
@@ -202,16 +202,16 @@ class _ChatScreenState extends State<ChatScreen> {
           Navigator.pop(context); // cierra el selector primero
 
           if (isLocal) {
-            final downloaded = await LocalInferenceService.instance.isDownloaded(model.apiValue);
-            if (!downloaded && mounted) {
+            final available = await LocalInferenceService.instance.isAvailable(model.apiValue);
+            if (!available && mounted) {
               showModalBottomSheet(
                 context: context,
                 isScrollControlled: true,
                 backgroundColor: Colors.transparent,
-                builder: (_) => ModelDownloadSheet(
+                builder: (_) => ModelNotFoundSheet(
                   modelApiValue: model.apiValue,
                   modelDisplayName: model.displayName,
-                  onReady: () => setState(() {
+                  onModelFound: () => setState(() {
                     _currentModel = model;
                     _chatService.setModel(model);
                     _isWebSearchEnabled = false;

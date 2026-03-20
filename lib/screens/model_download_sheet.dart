@@ -1,101 +1,69 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/local_inference_service.dart';
 
-/// Bottom sheet que gestiona la descarga de un modelo local.
-/// Se muestra automáticamente cuando el usuario selecciona un modelo Qwen
-/// que todavía no está descargado.
-class ModelDownloadSheet extends StatefulWidget {
+/// Sheet que aparece cuando el modelo local no se encuentra en el dispositivo.
+/// Guía al usuario para que copie el archivo via USB.
+class ModelNotFoundSheet extends StatefulWidget {
   final String modelApiValue;
   final String modelDisplayName;
-  final VoidCallback onReady; // llamado cuando el modelo ya está listo para usar
+  final VoidCallback onModelFound; // llamado al refrescar y encontrar el modelo
 
-  const ModelDownloadSheet({
+  const ModelNotFoundSheet({
     super.key,
     required this.modelApiValue,
     required this.modelDisplayName,
-    required this.onReady,
+    required this.onModelFound,
   });
 
   @override
-  State<ModelDownloadSheet> createState() => _ModelDownloadSheetState();
+  State<ModelNotFoundSheet> createState() => _ModelNotFoundSheetState();
 }
 
-class _ModelDownloadSheetState extends State<ModelDownloadSheet> {
+class _ModelNotFoundSheetState extends State<ModelNotFoundSheet> {
   final _service = LocalInferenceService.instance;
-  CancelToken? _cancelToken;
-
-  _State _state = _State.idle;
-  double _progress = 0;
-  int _receivedBytes = 0;
-  int _totalBytes = 0;
-  String? _errorMessage;
+  String? _copyPath;
+  bool _checking = false;
 
   @override
-  void dispose() {
-    _cancelToken?.cancel();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _loadPath();
   }
 
-  Future<void> _startDownload() async {
-    setState(() {
-      _state = _State.downloading;
-      _progress = 0;
-      _errorMessage = null;
-    });
-    _cancelToken = CancelToken();
-    try {
-      await _service.download(
-        widget.modelApiValue,
-        cancelToken: _cancelToken,
-        onProgress: (progress, received, total) {
-          if (mounted) {
-            setState(() {
-              _progress = progress;
-              _receivedBytes = received;
-              _totalBytes = total;
-            });
-          }
-        },
+  Future<void> _loadPath() async {
+    final path = await _service.expectedCopyPath(widget.modelApiValue);
+    if (mounted) setState(() => _copyPath = path);
+  }
+
+  Future<void> _checkAgain() async {
+    setState(() => _checking = true);
+    final found = await _service.isAvailable(widget.modelApiValue);
+    setState(() => _checking = false);
+    if (found && mounted) {
+      Navigator.pop(context);
+      widget.onModelFound();
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Archivo no encontrado en $_copyPath',
+              style: GoogleFonts.inter(fontSize: 13)),
+          backgroundColor: const Color(0xFF262626),
+          behavior: SnackBarBehavior.floating,
+        ),
       );
-      if (mounted) {
-        setState(() => _state = _State.done);
-        await Future.delayed(const Duration(milliseconds: 600));
-        if (mounted) {
-          Navigator.pop(context);
-          widget.onReady();
-        }
-      }
-    } on DioException catch (e) {
-      if (e.type == DioExceptionType.cancel) {
-        if (mounted) setState(() => _state = _State.idle);
-      } else {
-        if (mounted) setState(() { _state = _State.error; _errorMessage = e.message; });
-      }
-    } catch (e) {
-      if (mounted) setState(() { _state = _State.error; _errorMessage = e.toString(); });
     }
-  }
-
-  void _cancel() {
-    _cancelToken?.cancel();
-    setState(() => _state = _State.idle);
-  }
-
-  String _formatBytes(int bytes) {
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
   }
 
   @override
   Widget build(BuildContext context) {
     final info = kLocalModels[widget.modelApiValue]!;
+    final fileSizeGb = (info.sizeBytes / 1e9).toStringAsFixed(1);
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 36),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 36),
       decoration: const BoxDecoration(
         color: Color(0xFF1C1C1C),
         borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
@@ -109,101 +77,172 @@ class _ModelDownloadSheetState extends State<ModelDownloadSheet> {
             child: Container(
               width: 36, height: 3,
               margin: const EdgeInsets.only(bottom: 20),
-              decoration: BoxDecoration(color: const Color(0xFF525252), borderRadius: BorderRadius.circular(2)),
+              decoration: BoxDecoration(
+                  color: const Color(0xFF525252),
+                  borderRadius: BorderRadius.circular(2)),
             ),
           ),
 
+          // Header
           Row(
             children: [
               Container(
                 padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: const Color(0xFF262626), borderRadius: BorderRadius.circular(6)),
-                child: const Icon(Icons.memory_rounded, color: Color(0xFFA56EFF), size: 20),
+                decoration: BoxDecoration(
+                    color: const Color(0xFF262626),
+                    borderRadius: BorderRadius.circular(6)),
+                child: const Icon(Icons.memory_rounded,
+                    color: Color(0xFFA56EFF), size: 18),
               ),
               const SizedBox(width: 12),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(widget.modelDisplayName, style: GoogleFonts.inter(color: const Color(0xFFF4F4F4), fontWeight: FontWeight.w600, fontSize: 15)),
-                  Text('Modelo local · ${_formatBytes(info.sizeBytes)}', style: GoogleFonts.inter(color: const Color(0xFF6F6F6F), fontSize: 12)),
+                  Text(widget.modelDisplayName,
+                      style: GoogleFonts.inter(
+                          color: const Color(0xFFF4F4F4),
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15)),
+                  Text('$fileSizeGb GB · ${info.fileName}',
+                      style: GoogleFonts.inter(
+                          color: const Color(0xFF6F6F6F), fontSize: 12)),
                 ],
               ),
             ],
           ),
 
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
+          Divider(color: const Color(0xFF393939), height: 1),
+          const SizedBox(height: 20),
 
-          // Cuerpo según estado
-          if (_state == _State.idle) ...[
-            Text(
-              'Este modelo corre completamente en tu dispositivo.\nNecesitas descargar el archivo GGUF una sola vez (~${_formatBytes(info.sizeBytes)}).',
-              style: GoogleFonts.inter(color: const Color(0xFF8D8D8D), fontSize: 13, height: 1.5),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _startDownload,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF4589FF),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                  elevation: 0,
+          Text('Archivo no encontrado',
+              style: GoogleFonts.inter(
+                  color: const Color(0xFFF4F4F4),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14)),
+          const SizedBox(height: 6),
+          Text(
+            'Conecta el dispositivo por USB y copia el archivo .gguf a esta ruta:',
+            style: GoogleFonts.inter(
+                color: const Color(0xFF8D8D8D), fontSize: 13, height: 1.5),
+          ),
+
+          const SizedBox(height: 14),
+
+          // Ruta copiable
+          if (_copyPath != null)
+            GestureDetector(
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: _copyPath!));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Ruta copiada',
+                        style: GoogleFonts.inter(fontSize: 13)),
+                    backgroundColor: const Color(0xFF262626),
+                    duration: const Duration(milliseconds: 1200),
+                    behavior: SnackBarBehavior.floating,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6)),
+                  ),
+                );
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF262626),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: const Color(0xFF393939)),
                 ),
-                child: Text('Descargar modelo', style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.w600)),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _copyPath!,
+                        style: GoogleFonts.jetBrainsMono(
+                          color: const Color(0xFF78A9FF),
+                          fontSize: 11,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.copy_rounded,
+                        color: Color(0xFF525252), size: 16),
+                  ],
+                ),
               ),
             ),
-          ] else if (_state == _State.downloading) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Descargando...', style: GoogleFonts.inter(color: const Color(0xFFC6C6C6), fontSize: 13)),
-                Text(
-                  '${_formatBytes(_receivedBytes)} / ${_formatBytes(_totalBytes)}',
-                  style: GoogleFonts.inter(color: const Color(0xFF6F6F6F), fontSize: 12),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(
-                value: _progress,
-                minHeight: 4,
-                backgroundColor: const Color(0xFF262626),
-                valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF4589FF)),
+
+          const SizedBox(height: 12),
+
+          // Pasos
+          _step('1', 'PC → Android Studio Device Explorer, o cualquier\ngestor de archivos con modo MTP/PTP'),
+          _step('2', 'Navega a la ruta de arriba y copia el .gguf'),
+          _step('3', 'Pulsa "Verificar" abajo para que la app lo detecte'),
+
+          const SizedBox(height: 20),
+
+          // Botón verificar
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _checking ? null : _checkAgain,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF393939),
+                disabledBackgroundColor: const Color(0xFF2A2A2A),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6)),
+                elevation: 0,
               ),
+              child: _checking
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white54))
+                  : Text('Verificar',
+                      style: GoogleFonts.inter(
+                          color: const Color(0xFFC6C6C6),
+                          fontWeight: FontWeight.w500)),
             ),
-            const SizedBox(height: 8),
-            Text(
-              '${(_progress * 100).toStringAsFixed(1)}%',
-              style: GoogleFonts.inter(color: const Color(0xFF525252), fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _step(String number, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 20,
+            height: 20,
+            margin: const EdgeInsets.only(top: 1, right: 10),
+            decoration: const BoxDecoration(
+              color: Color(0xFF393939),
+              shape: BoxShape.circle,
             ),
-            const SizedBox(height: 16),
-            TextButton(
-              onPressed: _cancel,
-              child: Text('Cancelar', style: GoogleFonts.inter(color: const Color(0xFF6F6F6F))),
+            child: Center(
+              child: Text(number,
+                  style: GoogleFonts.inter(
+                      color: const Color(0xFF8D8D8D),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600)),
             ),
-          ] else if (_state == _State.done) ...[
-            Row(
-              children: [
-                const Icon(Icons.check_circle_outline_rounded, color: Color(0xFF42BE65), size: 20),
-                const SizedBox(width: 8),
-                Text('Listo', style: GoogleFonts.inter(color: const Color(0xFF42BE65), fontSize: 14)),
-              ],
-            ),
-          ] else if (_state == _State.error) ...[
-            Text('Error: $_errorMessage', style: GoogleFonts.inter(color: const Color(0xFFFF6F6F), fontSize: 13)),
-            const SizedBox(height: 12),
-            TextButton(
-              onPressed: _startDownload,
-              child: Text('Reintentar', style: GoogleFonts.inter(color: const Color(0xFF4589FF))),
-            ),
-          ],
+          ),
+          Expanded(
+            child: Text(text,
+                style: GoogleFonts.inter(
+                    color: const Color(0xFF8D8D8D),
+                    fontSize: 12,
+                    height: 1.5)),
+          ),
         ],
       ),
     );
   }
 }
-
-enum _State { idle, downloading, done, error }
