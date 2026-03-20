@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:dash_chat_2/dash_chat_2.dart';
 import 'package:file_picker/file_picker.dart';
@@ -7,12 +6,13 @@ import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 
 import '../services/chat_api_service.dart';
 import '../services/database_service.dart';
+import '../services/local_inference_service.dart';
 import '../models/chat_session.dart';
+import 'model_download_sheet.dart';
 
 class ChatScreen extends StatefulWidget {
   final ChatSession? existingSession;
@@ -48,7 +48,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     _currentModel = _chatService.currentModel;
-    if (_currentModel.apiValue.contains('gpt')) {
+    if (_currentModel.apiValue.contains('gpt') || _currentModel.apiValue.contains('qwen')) {
       _isWebSearchEnabled = false;
     }
     _initializeSession();
@@ -92,36 +92,15 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: const Color(0xFF161616),
       extendBodyBehindAppBar: true,
       appBar: _buildMinimalistAppBar(),
-      body: Stack(
+      body: Column(
         children: [
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    _getModelColor(_currentModel).withOpacity(0.15),
-                    Colors.black,
-                    Colors.black,
-                  ],
-                  stops: const [0.0, 0.4, 1.0],
-                ),
-              ),
-            ),
-          ),
-
-          Column(
-            children: [
-              SizedBox(height: MediaQuery.of(context).padding.top + kToolbarHeight),
-              Expanded(child: _buildChatList()),
-              if (_attachment != null) _buildAttachmentPreview(),
-              _buildInputArea(),
-            ],
-          ),
+          SizedBox(height: MediaQuery.of(context).padding.top + kToolbarHeight),
+          Expanded(child: _buildChatList()),
+          if (_attachment != null) _buildAttachmentPreview(),
+          _buildInputArea(),
         ],
       ),
     );
@@ -129,54 +108,52 @@ class _ChatScreenState extends State<ChatScreen> {
 
   PreferredSizeWidget _buildMinimalistAppBar() {
     return AppBar(
-      backgroundColor: Colors.transparent,
-      flexibleSpace: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Container(color: Colors.black.withOpacity(0.2)),
+      backgroundColor: const Color(0xFF1C1C1C),
+      flexibleSpace: Container(
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: Color(0xFF393939), width: 0.5)),
         ),
       ),
       leading: IconButton(
-        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: Colors.white70),
+        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: Color(0xFFC6C6C6)),
         onPressed: () => Navigator.pop(context),
       ),
       title: GestureDetector(
         onTap: _showModelSelectorSheet,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.08),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withOpacity(0.1)),
+            color: const Color(0xFF262626),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFF393939)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(_getModelIcon(_currentModel), size: 16, color: _getModelColor(_currentModel)),
-              const SizedBox(width: 10),
+              Icon(_getModelIcon(_currentModel), size: 15, color: _getModelColor(_currentModel)),
+              const SizedBox(width: 8),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Clara AI',
-                    style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, height: 1),
+                    style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: const Color(0xFFF4F4F4), height: 1),
                   ),
                   Text(
                     _currentModel.displayName,
-                    style: GoogleFonts.inter(fontSize: 10, color: Colors.white70, height: 1.2),
+                    style: GoogleFonts.inter(fontSize: 10, color: const Color(0xFF8D8D8D), height: 1.3),
                   ),
                 ],
               ),
-              const SizedBox(width: 8),
-              const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: Colors.white54),
+              const SizedBox(width: 6),
+              const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: Color(0xFF6F6F6F)),
             ],
           ),
         ),
       ),
       actions: [
         IconButton(
-          icon: const Icon(Icons.more_vert_rounded, color: Colors.white70),
+          icon: const Icon(Icons.more_vert_rounded, color: Color(0xFF8D8D8D)),
           onPressed: _showOptions,
         ),
       ],
@@ -186,9 +163,9 @@ class _ChatScreenState extends State<ChatScreen> {
   void _showModelSelectorSheet() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: const Color(0xFF1C1C1C),
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(12))),
       builder: (ctx) => Container(
         height: MediaQuery.of(ctx).size.height * 0.75,
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -196,13 +173,13 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             Center(
               child: Container(
-                width: 40, height: 4,
-                margin: const EdgeInsets.only(bottom: 20, top: 10),
-                decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                width: 36, height: 3,
+                margin: const EdgeInsets.only(bottom: 16, top: 10),
+                decoration: BoxDecoration(color: const Color(0xFF525252), borderRadius: BorderRadius.circular(2)),
               ),
             ),
-            Text("Seleccionar Modelo", style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
-            const SizedBox(height: 20),
+            Text("Modelo", style: GoogleFonts.inter(color: const Color(0xFFF4F4F4), fontWeight: FontWeight.w600, fontSize: 16)),
+            const SizedBox(height: 16),
             Expanded(
               child: ListView(
                 children: AIModel.values.map((model) => _buildModelTile(model)).toList(),
@@ -216,33 +193,76 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _buildModelTile(AIModel model) {
     final isSelected = _currentModel == model;
+    final isLocal = ChatApiService.isLocalModel(model);
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 4),
       child: ListTile(
-        onTap: () {
+        onTap: () async {
+          Navigator.pop(context); // cierra el selector primero
+
+          if (isLocal) {
+            final downloaded = await LocalInferenceService.instance.isDownloaded(model.apiValue);
+            if (!downloaded && mounted) {
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Colors.transparent,
+                builder: (_) => ModelDownloadSheet(
+                  modelApiValue: model.apiValue,
+                  modelDisplayName: model.displayName,
+                  onReady: () => setState(() {
+                    _currentModel = model;
+                    _chatService.setModel(model);
+                    _isWebSearchEnabled = false;
+                  }),
+                ),
+              );
+              return;
+            }
+          }
+
           setState(() {
             _currentModel = model;
             _chatService.setModel(model);
-            if (model.apiValue.contains('gpt')) {
+            if (model.apiValue.contains('gpt') || model.apiValue.contains('qwen')) {
               _isWebSearchEnabled = false;
             }
           });
-          Navigator.pop(context);
         },
         leading: Container(
-          padding: const EdgeInsets.all(10),
+          width: 36, height: 36,
           decoration: BoxDecoration(
-            color: _getModelColor(model).withOpacity(0.15),
-            shape: BoxShape.circle,
+            color: const Color(0xFF393939),
+            borderRadius: BorderRadius.circular(6),
           ),
-          child: Icon(_getModelIcon(model), color: _getModelColor(model), size: 22),
+          child: Icon(_getModelIcon(model), color: _getModelColor(model), size: 18),
         ),
-        title: Text(model.displayName, style: GoogleFonts.inter(color: Colors.white, fontSize: 15, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-        subtitle: Text(model.description, style: GoogleFonts.inter(color: Colors.white54, fontSize: 12)),
-        trailing: isSelected ? Icon(Icons.check_circle_rounded, color: _getModelColor(model), size: 24) : null,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        tileColor: isSelected ? Colors.white.withOpacity(0.08) : Colors.transparent,
+        title: Row(
+          children: [
+            Text(
+              model.displayName,
+              style: GoogleFonts.inter(color: const Color(0xFFF4F4F4), fontSize: 14, fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400),
+            ),
+            if (isLocal) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2A1F3D),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: const Color(0xFFA56EFF).withOpacity(0.4), width: 0.5),
+                ),
+                child: Text('on-device', style: GoogleFonts.inter(color: const Color(0xFFA56EFF), fontSize: 9, fontWeight: FontWeight.w500)),
+              ),
+            ],
+          ],
+        ),
+        subtitle: Text(model.description, style: GoogleFonts.inter(color: const Color(0xFF8D8D8D), fontSize: 12)),
+        trailing: isSelected ? const Icon(Icons.check_rounded, color: Color(0xFF4589FF), size: 20) : null,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        tileColor: isSelected ? const Color(0xFF262626) : Colors.transparent,
       ),
     );
   }
@@ -255,12 +275,12 @@ class _ChatScreenState extends State<ChatScreen> {
       typingUsers: _typingUsers,
       messageOptions: MessageOptions(
           showTime: true,
-          containerColor: const Color(0xFF1E1E1E),
-          currentUserContainerColor: const Color(0xFF2563EB),
-          textColor: Colors.white,
-          currentUserTextColor: Colors.white,
+          containerColor: const Color(0xFF262626),
+          currentUserContainerColor: const Color(0xFF393939),
+          textColor: const Color(0xFFC6C6C6),
+          currentUserTextColor: const Color(0xFFF4F4F4),
           messagePadding: const EdgeInsets.all(14),
-          borderRadius: 18,
+          borderRadius: 8,
           messageRowBuilder: (msg, prev, next, isAfterDate, isBeforeDate) {
             return _customMessageBuilder(msg);
           }
@@ -284,19 +304,12 @@ class _ChatScreenState extends State<ChatScreen> {
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
-        margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-        padding: const EdgeInsets.all(14),
+        margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: isUser ? _getModelColor(_currentModel).withOpacity(0.8) : const Color(0xFF1E1E1E),
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(20),
-            topRight: const Radius.circular(20),
-            bottomLeft: isUser ? const Radius.circular(20) : Radius.zero,
-            bottomRight: isUser ? Radius.zero : const Radius.circular(20),
-          ),
-          boxShadow: [
-            BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 4, offset: const Offset(0, 2))
-          ],
+          color: isUser ? const Color(0xFF393939) : const Color(0xFF262626),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFF525252), width: 0.5),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -307,29 +320,29 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Row(
                   children: [
                     Icon(_getModelIcon(usedModel), size: 11, color: _getModelColor(usedModel)),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     Text(
                       usedModel.displayName,
-                      style: GoogleFonts.inter(fontSize: 10, color: Colors.white60, fontWeight: FontWeight.w600),
+                      style: GoogleFonts.inter(fontSize: 10, color: const Color(0xFF8D8D8D), fontWeight: FontWeight.w500),
                     ),
                   ],
                 ),
               ),
             isUser
-                ? Text(msg.text, style: GoogleFonts.inter(color: Colors.white, fontSize: 15, height: 1.4))
+                ? Text(msg.text, style: GoogleFonts.inter(color: const Color(0xFFF4F4F4), fontSize: 15, height: 1.4))
                 : MarkdownBody(
               data: msg.text,
               selectable: true,
               styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-                p: GoogleFonts.inter(color: Colors.white, fontSize: 15, height: 1.5),
-                code: GoogleFonts.jetBrainsMono(backgroundColor: Colors.black54, color: const Color(0xFF60A5FA)),
-                codeblockDecoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+                p: GoogleFonts.inter(color: const Color(0xFFC6C6C6), fontSize: 15, height: 1.5),
+                code: GoogleFonts.jetBrainsMono(backgroundColor: const Color(0xFF1C1C1C), color: const Color(0xFF78A9FF)),
+                codeblockDecoration: BoxDecoration(color: const Color(0xFF1C1C1C), borderRadius: BorderRadius.circular(4)),
               ),
             ),
             const SizedBox(height: 4),
             Text(
               DateFormat('HH:mm').format(msg.createdAt),
-              style: GoogleFonts.inter(fontSize: 10, color: Colors.white38),
+              style: GoogleFonts.inter(fontSize: 10, color: const Color(0xFF525252)),
             ),
           ],
         ),
@@ -339,95 +352,72 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _buildInputArea() {
     final TextEditingController _textController = TextEditingController();
-    final isGpt = _currentModel.apiValue.contains('gpt');
+    final isNoSearch = _currentModel.apiValue.contains('gpt') || _currentModel.apiValue.contains('qwen');
 
     return Container(
-      padding: const EdgeInsets.only(left: 12, right: 12, top: 12, bottom: 24),
-      decoration: BoxDecoration(
-          color: Colors.black,
-          border: Border(top: BorderSide(color: Colors.white.withOpacity(0.1))),
-          boxShadow: [
-            BoxShadow(color: Colors.black.withOpacity(0.5), blurRadius: 10, offset: const Offset(0, -5))
-          ]
+      padding: const EdgeInsets.only(left: 12, right: 12, top: 10, bottom: 20),
+      decoration: const BoxDecoration(
+        color: Color(0xFF1C1C1C),
+        border: Border(top: BorderSide(color: Color(0xFF393939), width: 0.5)),
       ),
       child: Row(
         children: [
           Tooltip(
-            message: isGpt ? "No disponible en GPT" : "Búsqueda Web",
+            message: isNoSearch ? "Sin búsqueda web" : "Búsqueda Web",
             child: IconButton(
-              icon: AnimatedContainer(
-                duration: 300.ms,
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: _isWebSearchEnabled
-                      ? const Color(0xFF10B981).withOpacity(0.2)
-                      : (isGpt ? Colors.white.withOpacity(0.05) : Colors.transparent),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                    Icons.public,
-                    color: isGpt
-                        ? Colors.grey.withOpacity(0.3)
-                        : (_isWebSearchEnabled ? const Color(0xFF10B981) : Colors.white38),
-                    size: 22
-                ),
+              icon: Icon(
+                Icons.public,
+                color: isNoSearch
+                    ? const Color(0xFF393939)
+                    : (_isWebSearchEnabled ? const Color(0xFF4589FF) : const Color(0xFF525252)),
+                size: 20,
               ),
-              onPressed: isGpt ? () {
+              onPressed: isNoSearch ? () {
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: const Text("La búsqueda web no está soportada en modelos GPT."),
-                  backgroundColor: Colors.grey[900],
+                  content: const Text("Búsqueda web no disponible en este modelo."),
+                  backgroundColor: const Color(0xFF262626),
                   behavior: SnackBarBehavior.floating,
                 ));
               } : () {
                 setState(() => _isWebSearchEnabled = !_isWebSearchEnabled);
-
-                final msg = _isWebSearchEnabled ? "Web Search Active 🌍" : "Offline Mode 📴";
-                final color = _isWebSearchEnabled ? const Color(0xFF10B981) : Colors.grey;
-
                 ScaffoldMessenger.of(context).hideCurrentSnackBar();
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Row(
-                    children: [
-                      Icon(_isWebSearchEnabled ? Icons.wifi : Icons.wifi_off, color: Colors.white, size: 18),
-                      const SizedBox(width: 10),
-                      Text(msg, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                  backgroundColor: color.withOpacity(0.9),
+                  content: Text(_isWebSearchEnabled ? "Búsqueda web activada" : "Modo offline"),
+                  backgroundColor: const Color(0xFF262626),
                   behavior: SnackBarBehavior.floating,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                   duration: const Duration(milliseconds: 1500),
-                  margin: const EdgeInsets.only(bottom: 100, left: 20, right: 20),
+                  margin: const EdgeInsets.only(bottom: 90, left: 20, right: 20),
                 ));
               },
             ),
           ),
 
           IconButton(
-            icon: const Icon(Icons.add_circle_outline_rounded, color: Colors.white54),
+            icon: const Icon(Icons.attach_file_rounded, color: Color(0xFF525252), size: 20),
             onPressed: _showAttachmentOptions,
           ),
 
           Expanded(
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: const Color(0xFF1A1A1A),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white10),
+                color: const Color(0xFF262626),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: const Color(0xFF393939)),
               ),
               child: TextField(
                 controller: _textController,
-                style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(
-                  hintText: "Escribe un mensaje...",
-                  hintStyle: TextStyle(color: Colors.white38),
+                style: GoogleFonts.inter(color: const Color(0xFFF4F4F4), fontSize: 15),
+                decoration: InputDecoration(
+                  hintText: "Mensaje...",
+                  hintStyle: GoogleFonts.inter(color: const Color(0xFF525252), fontSize: 15),
                   border: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 textCapitalization: TextCapitalization.sentences,
                 onSubmitted: (val) {
-                  if(val.trim().isNotEmpty) {
+                  if (val.trim().isNotEmpty) {
                     _handleSend(val);
                     _textController.clear();
                   }
@@ -436,27 +426,24 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
 
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
 
           GestureDetector(
             onTap: () {
-              if(_textController.text.trim().isNotEmpty) {
+              if (_textController.text.trim().isNotEmpty) {
                 _handleSend(_textController.text);
                 _textController.clear();
               }
             },
             child: Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                  color: _getModelColor(_currentModel),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(color: _getModelColor(_currentModel).withOpacity(0.4), blurRadius: 8)
-                  ]
+                color: const Color(0xFF4589FF),
+                borderRadius: BorderRadius.circular(6),
               ),
               child: _isLoading
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 20),
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 18),
             ),
           ),
         ],
@@ -538,24 +525,36 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _buildAttachmentPreview() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      color: Colors.black,
+      color: const Color(0xFF1C1C1C),
       child: Row(
         children: [
-          const Icon(Icons.attachment, color: Color(0xFF3B82F6), size: 16),
+          const Icon(Icons.attach_file_rounded, color: Color(0xFF4589FF), size: 15),
           const SizedBox(width: 8),
-          Expanded(child: Text(_attachment!.path.split('/').last, style: const TextStyle(color: Colors.white70, fontSize: 12))),
-          IconButton(icon: const Icon(Icons.close, size: 16, color: Colors.red), onPressed: () => setState(() => _attachment = null))
+          Expanded(child: Text(_attachment!.path.split('/').last, style: GoogleFonts.inter(color: const Color(0xFFC6C6C6), fontSize: 12))),
+          IconButton(icon: const Icon(Icons.close_rounded, size: 15, color: Color(0xFF6F6F6F)), onPressed: () => setState(() => _attachment = null))
         ],
       ),
     );
   }
 
   void _showAttachmentOptions() {
-    showModalBottomSheet(context: context, backgroundColor: const Color(0xFF121212), builder: (ctx) {
+    showModalBottomSheet(context: context, backgroundColor: const Color(0xFF1C1C1C), builder: (ctx) {
       return Wrap(children: [
-        ListTile(leading: const Icon(Icons.image, color: Colors.blue), title: const Text('Galería', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _pickImage(); }),
-        ListTile(leading: const Icon(Icons.camera_alt, color: Colors.blue), title: const Text('Cámara', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _pickImage(source: ImageSource.camera); }),
-        ListTile(leading: const Icon(Icons.insert_drive_file, color: Colors.purple), title: const Text('Archivo', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _pickFile(); }),
+        ListTile(
+          leading: const Icon(Icons.image_outlined, color: Color(0xFF8D8D8D)),
+          title: Text('Galería', style: GoogleFonts.inter(color: const Color(0xFFC6C6C6))),
+          onTap: () { Navigator.pop(ctx); _pickImage(); },
+        ),
+        ListTile(
+          leading: const Icon(Icons.camera_alt_outlined, color: Color(0xFF8D8D8D)),
+          title: Text('Cámara', style: GoogleFonts.inter(color: const Color(0xFFC6C6C6))),
+          onTap: () { Navigator.pop(ctx); _pickImage(source: ImageSource.camera); },
+        ),
+        ListTile(
+          leading: const Icon(Icons.insert_drive_file_outlined, color: Color(0xFF8D8D8D)),
+          title: Text('Archivo', style: GoogleFonts.inter(color: const Color(0xFFC6C6C6))),
+          onTap: () { Navigator.pop(ctx); _pickFile(); },
+        ),
       ]);
     });
   }
@@ -572,29 +571,31 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _showOptions() {
     showModalBottomSheet(
-        context: context,
-        backgroundColor: const Color(0xFF1A1A1A),
-        builder: (context) => Container(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text("Limpiar Chat", style: TextStyle(color: Colors.white)),
-                onTap: () async {
-                  Navigator.pop(context);
-                  setState(() => _messages.clear());
-                  await _dbService.deleteMessages(_sessionId);
-                },
-              )
-            ],
-          ),
-        )
+      context: context,
+      backgroundColor: const Color(0xFF1C1C1C),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(12))),
+      builder: (context) => Container(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFF5252), size: 20),
+              title: Text("Limpiar Chat", style: GoogleFonts.inter(color: const Color(0xFFC6C6C6))),
+              onTap: () async {
+                Navigator.pop(context);
+                setState(() => _messages.clear());
+                await _dbService.deleteMessages(_sessionId);
+              },
+            )
+          ],
+        ),
+      ),
     );
   }
 
   IconData _getModelIcon(AIModel model) {
+    if (model.apiValue.contains('qwen')) return Icons.memory_rounded;
     if (model.apiValue.contains('gpt')) return Icons.bolt_rounded;
     if (model.apiValue.contains('flash')) return Icons.flash_on_rounded;
     if (model.apiValue.contains('lite')) return Icons.speed_rounded;
@@ -603,10 +604,8 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Color _getModelColor(AIModel model) {
-    if (model.apiValue.contains('gpt')) return const Color(0xFF10B981);
-    if (model.apiValue.contains('preview')) return const Color(0xFFD946EF);
-    if (model.apiValue.contains('flash')) return const Color(0xFFF59E0B);
-    if (model.apiValue.contains('lite')) return const Color(0xFFF97316);
-    return const Color(0xFF3B82F6);
+    if (model.apiValue.contains('qwen')) return const Color(0xFFA56EFF);
+    if (model.apiValue.contains('gpt')) return const Color(0xFF42BE65);
+    return const Color(0xFF4589FF);
   }
 }

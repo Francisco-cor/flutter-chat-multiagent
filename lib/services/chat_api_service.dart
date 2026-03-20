@@ -1,15 +1,18 @@
 import 'dart:convert';
-import 'dart:io'; // Necesario para Platform
+import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:mime/mime.dart';
+import 'local_inference_service.dart';
 
 enum AIModel {
-  gemini25Pro('gemini-2.5-pro', 'Gemini 2.5 Pro', '⚡ Balanceado y potente'),
-  gemini25Flash('gemini-2.5-flash', 'Gemini 2.5 Flash', '🚀 Respuesta instantánea'),
-  gemini25Lite('gemini-2.5-flash-lite', 'Gemini 2.5 Lite', '🏎️ Ultra ligero (Edge)'),
-  gemini30Preview('gemini-3.0-pro-preview', 'Gemini 3.0 Preview', '🧠 Razonamiento SOTA'),
-  gpt5Low('gpt-5-low', 'GPT-5 Low', '💡 Tareas simples'),
-  gpt5High('gpt-5-high', 'GPT-5 High', '🔥 Complejidad alta');
+  gemini25Pro('gemini-2.5-pro', 'Gemini 2.5 Pro', 'Balanceado y potente'),
+  gemini25Flash('gemini-2.5-flash', 'Gemini 2.5 Flash', 'Respuesta rápida'),
+  gemini25Lite('gemini-2.5-flash-lite', 'Gemini 2.5 Lite', 'Ultra ligero (Edge)'),
+  gemini30Preview('gemini-3.0-pro-preview', 'Gemini 3.0 Preview', 'Razonamiento avanzado'),
+  gpt5Low('gpt-5-low', 'GPT-5 Low', 'Tareas simples'),
+  gpt5High('gpt-5-high', 'GPT-5 High', 'Alta complejidad'),
+  qwen3_2b('qwen3:2b', 'Qwen3 2B', 'On-device · 2B params'),
+  qwen3_4b('qwen3:4b', 'Qwen3 4B', 'On-device · 4B params');
 
   final String apiValue;
   final String displayName;
@@ -37,6 +40,10 @@ class ChatApiService {
 
   AIModel get currentModel => _currentModel;
 
+  /// Devuelve true si el modelo corre on-device (no necesita conexión al servidor).
+  static bool isLocalModel(AIModel model) =>
+      model == AIModel.qwen3_2b || model == AIModel.qwen3_4b;
+
   void setModel(AIModel model) {
     _currentModel = model;
   }
@@ -47,9 +54,21 @@ class ChatApiService {
     File? attachedFile,
     AIModel? specificModel,
     bool? useSearch,
+    void Function(String token)? onLocalToken,
   }) async {
-    final Uri uri = Uri.parse('$_baseUrl/chat/');
     final modelToUse = specificModel ?? _currentModel;
+
+    // ── Inferencia local (Qwen on-device) ────────────────────────────────────
+    if (ChatApiService.isLocalModel(modelToUse)) {
+      return await LocalInferenceService.instance.generate(
+        apiValue: modelToUse.apiValue,
+        prompt: prompt,
+        onToken: onLocalToken,
+      );
+    }
+
+    // ── Inferencia remota (API) ───────────────────────────────────────────────
+    final Uri uri = Uri.parse('$_baseUrl/chat/');
     final searchToUse = useSearch ?? _useSearch;
 
     String? fileBase64;
@@ -85,7 +104,7 @@ class ChatApiService {
     try {
       print("📡 Conectando a: $uri con modelo ${modelToUse.displayName}");
 
-      final timeoutDuration = modelToUse == AIModel.gpt5High || modelToUse == AIModel.gemini30Preview
+      final timeoutDuration = (modelToUse == AIModel.gpt5High || modelToUse == AIModel.gemini30Preview)
           ? const Duration(seconds: 200)
           : const Duration(seconds: 60);
 

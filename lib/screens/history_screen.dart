@@ -3,10 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
-import 'dart:math';
-
 import '../services/database_service.dart';
-import '../services/chat_api_service.dart';
 import '../models/chat_session.dart';
 import '../models/project.dart';
 import 'chat_screen.dart';
@@ -61,30 +58,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF000000), Color(0xFF0A0A0A), Color(0xFF000000)],
-          ),
-        ),
-        child: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(),
-              _buildProjectSelector(),
-              Expanded(
-                child: _isLoading
-                    ? const Center(child: CircularProgressIndicator(color: Color(0xFF3B82F6)))
-                    : _sessions.isEmpty
-                    ? _buildEmptyState()
-                    : _buildSessionsList(),
-              ),
-            ],
-          ),
+      backgroundColor: const Color(0xFF161616),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildHeader(),
+            _buildProjectSelector(),
+            Expanded(
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator(color: Color(0xFF4589FF), strokeWidth: 2))
+                  : _sessions.isEmpty
+                  ? _buildEmptyState()
+                  : _buildSessionsList(),
+            ),
+          ],
         ),
       ),
       floatingActionButton: _buildFAB(),
@@ -94,24 +82,23 @@ class _HistoryScreenState extends State<HistoryScreen> {
   // --- HEADER ---
   Widget _buildHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 10),
+      padding: const EdgeInsets.fromLTRB(20, 20, 16, 10),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
-            'Mis Conversaciones',
-            style: GoogleFonts.inter(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
+            'Conversaciones',
+            style: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.w600, color: const Color(0xFFF4F4F4)),
           ),
-          // Botón para borrar proyecto actual (si no es el default)
           if (_selectedProject != null)
             IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.red),
+              icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFF6F6F6F), size: 20),
               onPressed: () => _confirmDeleteProject(_selectedProject!),
               tooltip: "Eliminar carpeta",
             )
           else
             IconButton(
-              icon: const Icon(Icons.create_new_folder_outlined, color: Colors.white54),
+              icon: const Icon(Icons.create_new_folder_outlined, color: Color(0xFF6F6F6F), size: 20),
               onPressed: _showCreateProjectDialog,
               tooltip: "Crear Proyecto",
             ),
@@ -120,27 +107,27 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
-  // --- SELECTOR DE PROYECTOS (CORREGIDO) ---
+  // --- SELECTOR DE PROYECTOS ---
   Widget _buildProjectSelector() {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A1A1A),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white10),
+        color: const Color(0xFF262626),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: const Color(0xFF393939)),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<Project?>(
           value: _selectedProject,
-          dropdownColor: const Color(0xFF1A1A1A),
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white54),
+          dropdownColor: const Color(0xFF262626),
+          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF525252), size: 18),
           isExpanded: true,
           hint: Row(
             children: [
-              const Icon(Icons.folder_open_rounded, color: Color(0xFF3B82F6), size: 20),
-              const SizedBox(width: 12),
-              Text("Chats Generales (Sueltos)", style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.w500)),
+              const Icon(Icons.folder_open_rounded, color: Color(0xFF4589FF), size: 17),
+              const SizedBox(width: 10),
+              Text("General", style: GoogleFonts.inter(color: const Color(0xFFC6C6C6), fontSize: 14)),
             ],
           ),
           items: [
@@ -148,9 +135,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
               value: null,
               child: Row(
                 children: [
-                  const Icon(Icons.folder_open_rounded, color: Color(0xFF3B82F6), size: 20),
-                  const SizedBox(width: 12),
-                  Text("Chats Generales", style: GoogleFonts.inter(color: Colors.white)),
+                  const Icon(Icons.folder_open_rounded, color: Color(0xFF4589FF), size: 17),
+                  const SizedBox(width: 10),
+                  Text("General", style: GoogleFonts.inter(color: const Color(0xFFC6C6C6), fontSize: 14)),
                 ],
               ),
             ),
@@ -160,12 +147,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 child: Row(
                   children: [
                     Icon(
-                        IconData(project.iconCodePoint, fontFamily: 'MaterialIcons'),
-                        color: Color(project.colorValue),
-                        size: 20
+                      IconData(project.iconCodePoint, fontFamily: 'MaterialIcons'),
+                      color: Color(project.colorValue),
+                      size: 17,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(project.name, style: GoogleFonts.inter(color: Colors.white), overflow: TextOverflow.ellipsis)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(project.name, style: GoogleFonts.inter(color: const Color(0xFFC6C6C6), fontSize: 14), overflow: TextOverflow.ellipsis)),
                   ],
                 ),
               );
@@ -181,16 +168,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
   void _showCreateProjectDialog() {
     final TextEditingController nameController = TextEditingController();
 
-    // Colores disponibles (Estilo Apple/Notion)
+    // Paleta sobria Carbon-inspired
     final List<Color> colors = [
-      const Color(0xFFFFFFFF), // Blanco (Default)
-      const Color(0xFFFF453A), // Rojo
-      const Color(0xFFFF9F0A), // Naranja
-      const Color(0xFFFFD60A), // Amarillo
-      const Color(0xFF30D158), // Verde
-      const Color(0xFF0A84FF), // Azul
-      const Color(0xFFBF5AF2), // Violeta
-      const Color(0xFFFF375F), // Rosa
+      const Color(0xFF8D8D8D), // Gris neutro
+      const Color(0xFF4589FF), // Azul Carbon
+      const Color(0xFF42BE65), // Verde muted
+      const Color(0xFFA56EFF), // Lavender muted
+      const Color(0xFF3DDBD9), // Teal muted
+      const Color(0xFFFF7EB6), // Rosa muted
+      const Color(0xFFFFB784), // Naranja muted
+      const Color(0xFFFF6F6F), // Rojo muted
     ];
 
     // Iconos disponibles
@@ -215,127 +202,141 @@ class _HistoryScreenState extends State<HistoryScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF151515),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      backgroundColor: const Color(0xFF1C1C1C),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(12))),
       builder: (context) => StatefulBuilder(
-          builder: (context, setModalState) {
-            return Padding(
-              padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(context).viewInsets.bottom + 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text("Nueva Carpeta", style: GoogleFonts.inter(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 20),
+        builder: (context, setModalState) {
+          return Padding(
+            padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("Nueva Carpeta", style: GoogleFonts.inter(color: const Color(0xFFF4F4F4), fontSize: 17, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 20),
 
-                  // Previsualización
-                  Center(
-                    child: Container(
-                      width: 80, height: 80,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2A2A2A),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white10),
-                      ),
-                      child: Icon(selectedIcon, color: selectedColor, size: 40),
+                // Previsualización
+                Center(
+                  child: Container(
+                    width: 64, height: 64,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF262626),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF393939)),
+                    ),
+                    child: Icon(selectedIcon, color: selectedColor, size: 30),
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // Input Nombre
+                TextField(
+                  controller: nameController,
+                  style: GoogleFonts.inter(color: const Color(0xFFF4F4F4)),
+                  decoration: InputDecoration(
+                    hintText: "Nombre",
+                    hintStyle: GoogleFonts.inter(color: const Color(0xFF525252)),
+                    filled: true,
+                    fillColor: const Color(0xFF262626),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: const BorderSide(color: Color(0xFF393939)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: const BorderSide(color: Color(0xFF393939)),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: const BorderSide(color: Color(0xFF4589FF)),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                ),
+                const SizedBox(height: 20),
 
-                  // Input Nombre
-                  TextField(
-                    controller: nameController,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: InputDecoration(
-                      hintText: "Nombre (Ej: Trabajo)",
-                      hintStyle: const TextStyle(color: Colors.white38),
-                      filled: true,
-                      fillColor: const Color(0xFF2A2A2A),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Selector de Color
-                  Text("Color", style: GoogleFonts.inter(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 12),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: colors.map((color) {
-                        final isSelected = color == selectedColor;
-                        return GestureDetector(
-                          onTap: () => setModalState(() => selectedColor = color),
-                          child: Container(
-                            margin: const EdgeInsets.only(right: 12),
-                            padding: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: isSelected ? Border.all(color: Colors.white, width: 2) : null,
-                            ),
-                            child: Container(
-                              width: 32, height: 32,
-                              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Selector de Icono
-                  Text("Icono", style: GoogleFonts.inter(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 16,
-                    runSpacing: 16,
-                    children: icons.map((icon) {
-                      final isSelected = icon == selectedIcon;
+                // Selector de Color
+                Text("Color", style: GoogleFonts.inter(color: const Color(0xFF8D8D8D), fontSize: 13, fontWeight: FontWeight.w500)),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: colors.map((color) {
+                      final isSelected = color == selectedColor;
                       return GestureDetector(
-                        onTap: () => setModalState(() => selectedIcon = icon),
+                        onTap: () => setModalState(() => selectedColor = color),
                         child: Container(
-                          padding: const EdgeInsets.all(10),
+                          margin: const EdgeInsets.only(right: 10),
+                          padding: const EdgeInsets.all(2),
                           decoration: BoxDecoration(
-                            color: isSelected ? const Color(0xFF3B82F6).withOpacity(0.2) : const Color(0xFF2A2A2A),
-                            borderRadius: BorderRadius.circular(12),
-                            border: isSelected ? Border.all(color: const Color(0xFF3B82F6)) : null,
+                            shape: BoxShape.circle,
+                            border: isSelected ? Border.all(color: const Color(0xFFF4F4F4), width: 1.5) : null,
                           ),
-                          child: Icon(icon, color: isSelected ? const Color(0xFF3B82F6) : Colors.white54, size: 24),
+                          child: Container(
+                            width: 28, height: 28,
+                            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                          ),
                         ),
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 32),
+                ),
+                const SizedBox(height: 20),
 
-                  // Botón Crear
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        if (nameController.text.trim().isNotEmpty) {
-                          await _dbService.createProject(Project(
-                            id: const Uuid().v4(),
-                            name: nameController.text.trim(),
-                            colorValue: selectedColor.value,
-                            iconCodePoint: selectedIcon.codePoint,
-                          ));
-                          Navigator.pop(context);
-                          _loadData();
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF3B82F6),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                // Selector de Icono
+                Text("Icono", style: GoogleFonts.inter(color: const Color(0xFF8D8D8D), fontSize: 13, fontWeight: FontWeight.w500)),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: icons.map((icon) {
+                    final isSelected = icon == selectedIcon;
+                    return GestureDetector(
+                      onTap: () => setModalState(() => selectedIcon = icon),
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: isSelected ? const Color(0xFF4589FF).withOpacity(0.15) : const Color(0xFF262626),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: isSelected ? const Color(0xFF4589FF) : const Color(0xFF393939),
+                          ),
+                        ),
+                        child: Icon(icon, color: isSelected ? const Color(0xFF4589FF) : const Color(0xFF6F6F6F), size: 20),
                       ),
-                      child: const Text("Crear Carpeta", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 24),
+
+                // Botón Crear
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      if (nameController.text.trim().isNotEmpty) {
+                        await _dbService.createProject(Project(
+                          id: const Uuid().v4(),
+                          name: nameController.text.trim(),
+                          colorValue: selectedColor.value,
+                          iconCodePoint: selectedIcon.codePoint,
+                        ));
+                        Navigator.pop(context);
+                        _loadData();
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4589FF),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                      elevation: 0,
                     ),
+                    child: Text("Crear", style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.w600)),
                   ),
-                ],
-              ),
-            );
-          }
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -344,34 +345,38 @@ class _HistoryScreenState extends State<HistoryScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
-        title: const Text("¿Eliminar carpeta?", style: TextStyle(color: Colors.white)),
-        content: const Text(
-          "Los chats dentro de esta carpeta NO se borrarán, pasarán a 'Chats Generales'.",
-          style: TextStyle(color: Colors.white70),
+        backgroundColor: const Color(0xFF262626),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        title: Text("¿Eliminar carpeta?", style: GoogleFonts.inter(color: const Color(0xFFF4F4F4), fontWeight: FontWeight.w600)),
+        content: Text(
+          "Los chats pasarán a 'General'.",
+          style: GoogleFonts.inter(color: const Color(0xFF8D8D8D)),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Cancelar", style: TextStyle(color: Colors.white54))),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text("Cancelar", style: GoogleFonts.inter(color: const Color(0xFF6F6F6F))),
+          ),
           TextButton(
             onPressed: () async {
               await _dbService.deleteProject(project.id);
               Navigator.pop(ctx);
-              setState(() => _selectedProject = null); // Volver a general
+              setState(() => _selectedProject = null);
               _loadData();
             },
-            child: const Text("Eliminar", style: TextStyle(color: Colors.red)),
+            child: Text("Eliminar", style: GoogleFonts.inter(color: const Color(0xFFFF5252))),
           ),
         ],
       ),
     );
   }
 
-  // --- LISTA DE CHATS (IGUAL QUE ANTES) ---
+  // --- LISTA DE CHATS ---
   Widget _buildSessionsList() {
     return RefreshIndicator(
       onRefresh: _loadData,
-      color: const Color(0xFF3B82F6),
-      backgroundColor: const Color(0xFF1A1A1A),
+      color: const Color(0xFF4589FF),
+      backgroundColor: const Color(0xFF262626),
       child: ListView.builder(
         padding: const EdgeInsets.only(top: 8, bottom: 90),
         itemCount: _sessions.length,
@@ -390,24 +395,27 @@ class _HistoryScreenState extends State<HistoryScreen> {
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
-        color: Colors.red.withOpacity(0.8),
-        child: const Icon(Icons.delete, color: Colors.white),
+        decoration: BoxDecoration(
+          color: const Color(0xFF3D1F1F),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFF6F6F), size: 20),
       ),
       onDismissed: (_) async {
         await _dbService.deleteSession(session.id);
         _loadData();
       },
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFF151515),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withOpacity(0.05)),
+          color: const Color(0xFF1C1C1C),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: const Color(0xFF393939), width: 0.5),
         ),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(6),
             onTap: () {
               Navigator.push(
                 context,
@@ -417,7 +425,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ).then((_) => _loadData());
             },
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -426,12 +434,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     children: [
                       if (session.initialModel != null)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          margin: const EdgeInsets.only(bottom: 6),
                           decoration: BoxDecoration(
-                            color: _getModelColor(session.initialModel!).withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: _getModelColor(session.initialModel!).withOpacity(0.3), width: 0.5),
+                            color: const Color(0xFF262626),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: const Color(0xFF393939), width: 0.5),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -440,34 +448,34 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               const SizedBox(width: 4),
                               Text(
                                 _getModelShortName(session.initialModel!),
-                                style: GoogleFonts.inter(fontSize: 10, color: _getModelColor(session.initialModel!), fontWeight: FontWeight.w600),
+                                style: GoogleFonts.inter(fontSize: 10, color: const Color(0xFF8D8D8D), fontWeight: FontWeight.w500),
                               ),
                             ],
                           ),
                         ),
                       Text(
                         _formatDate(session.timestamp),
-                        style: GoogleFonts.inter(fontSize: 11, color: Colors.white38),
+                        style: GoogleFonts.inter(fontSize: 11, color: const Color(0xFF525252)),
                       ),
                     ],
                   ),
                   Text(
                     session.title,
-                    style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
+                    style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500, color: const Color(0xFFF4F4F4)),
                     maxLines: 1, overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Text(
-                    session.lastMessage.isNotEmpty ? session.lastMessage : "Nueva conversación",
-                    style: GoogleFonts.inter(fontSize: 13, color: Colors.white54),
-                    maxLines: 2, overflow: TextOverflow.ellipsis,
+                    session.lastMessage.isNotEmpty ? session.lastMessage : "Sin mensajes",
+                    style: GoogleFonts.inter(fontSize: 12, color: const Color(0xFF6F6F6F)),
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
           ),
         ),
-      ).animate().fadeIn(delay: Duration(milliseconds: 50 * index)).slideY(begin: 0.1),
+      ).animate().fadeIn(delay: Duration(milliseconds: 40 * index)).slideY(begin: 0.05),
     );
   }
 
@@ -481,9 +489,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
           ),
         ).then((_) => _loadData());
       },
-      backgroundColor: const Color(0xFF3B82F6),
-      icon: const Icon(Icons.add, color: Colors.white),
-      label: const Text("Nuevo Chat", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      backgroundColor: const Color(0xFF4589FF),
+      elevation: 0,
+      icon: const Icon(Icons.add_rounded, color: Colors.white, size: 20),
+      label: Text("Nuevo Chat", style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
     );
   }
 
@@ -492,11 +501,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.chat_bubble_outline, size: 60, color: Colors.white.withOpacity(0.1)),
-          const SizedBox(height: 16),
+          const Icon(Icons.chat_bubble_outline_rounded, size: 40, color: Color(0xFF393939)),
+          const SizedBox(height: 12),
           Text(
-            _selectedProject == null ? "No hay chats sueltos" : "Carpeta vacía",
-            style: GoogleFonts.inter(color: Colors.white38, fontSize: 16),
+            _selectedProject == null ? "Sin conversaciones" : "Carpeta vacía",
+            style: GoogleFonts.inter(color: const Color(0xFF525252), fontSize: 14),
           ),
         ],
       ),
@@ -512,22 +521,24 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Color _getModelColor(String modelApiValue) {
-    if (modelApiValue.contains('gpt')) return const Color(0xFF10B981);
-    if (modelApiValue.contains('flash')) return const Color(0xFFF59E0B);
-    if (modelApiValue.contains('preview')) return const Color(0xFFD946EF);
-    return const Color(0xFF3B82F6);
+    if (modelApiValue.contains('qwen')) return const Color(0xFFA56EFF);
+    if (modelApiValue.contains('gpt')) return const Color(0xFF42BE65);
+    return const Color(0xFF4589FF);
   }
 
   IconData _getModelIcon(String modelApiValue) {
-    if (modelApiValue.contains('gpt')) return Icons.bolt;
-    return Icons.auto_awesome;
+    if (modelApiValue.contains('qwen')) return Icons.memory_rounded;
+    if (modelApiValue.contains('gpt')) return Icons.bolt_rounded;
+    return Icons.auto_awesome_rounded;
   }
 
   String _getModelShortName(String modelApiValue) {
+    if (modelApiValue.contains('qwen3:2b')) return 'Qwen3 2B';
+    if (modelApiValue.contains('qwen3:4b')) return 'Qwen3 4B';
     if (modelApiValue.contains('gpt-5')) return 'GPT-5';
-    if (modelApiValue.contains('flash')) return 'Gemini Flash';
-    if (modelApiValue.contains('lite')) return 'Gemini Lite';
-    if (modelApiValue.contains('preview')) return 'Gemini 3.0';
+    if (modelApiValue.contains('flash')) return 'Flash';
+    if (modelApiValue.contains('lite')) return 'Lite';
+    if (modelApiValue.contains('preview')) return '3.0 Preview';
     return 'Gemini Pro';
   }
 }

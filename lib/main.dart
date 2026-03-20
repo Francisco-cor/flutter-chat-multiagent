@@ -13,9 +13,9 @@ void main() {
   // Configuración inmersiva: Barra de estado transparente
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent, // Transparente para ver el degradado
-      statusBarIconBrightness: Brightness.light, // Iconos blancos
-      systemNavigationBarColor: Color(0xFF000000), // Barra nav negra
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: Color(0xFF161616),
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
@@ -34,29 +34,29 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
-        primaryColor: const Color(0xFF3B82F6),
-        scaffoldBackgroundColor: Colors.black,
+        primaryColor: const Color(0xFF4589FF),
+        scaffoldBackgroundColor: const Color(0xFF161616),
 
         textTheme: GoogleFonts.interTextTheme(
           Theme.of(context).textTheme.apply(
-            bodyColor: const Color(0xFFE5E5E5),
-            displayColor: Colors.white,
+            bodyColor: const Color(0xFFC6C6C6),
+            displayColor: const Color(0xFFF4F4F4),
           ),
         ),
 
         appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.transparent, // AppBar transparente por defecto
+          backgroundColor: Colors.transparent,
           elevation: 0,
           centerTitle: true,
           surfaceTintColor: Colors.transparent,
         ),
 
         colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF3B82F6),
-          secondary: Color(0xFF8B5CF6),
-          surface: Color(0xFF121212),
-          background: Colors.black,
-          error: Color(0xFFEF4444),
+          primary: Color(0xFF4589FF),
+          secondary: Color(0xFF6F6F6F),
+          surface: Color(0xFF262626),
+          background: Color(0xFF161616),
+          error: Color(0xFFFF5252),
         ),
       ),
       home: const HomeScreen(),
