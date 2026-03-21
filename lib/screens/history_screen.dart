@@ -34,7 +34,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
     setState(() => _isLoading = true);
     final projects = await _dbService.getProjects();
 
-    // Validación: Si el proyecto seleccionado ya no existe (fue borrado), volver a null
     if (_selectedProject != null && !projects.contains(_selectedProject)) {
       _selectedProject = null;
     }
@@ -49,28 +48,31 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   void _onProjectChanged(Project? project) {
-    setState(() {
-      _selectedProject = project;
-    });
+    setState(() => _selectedProject = project);
     _loadData();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF161616),
+      backgroundColor: const Color(0xFF111111),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildHeader(),
-            _buildProjectSelector(),
+            _buildProjectChips(),
             Expanded(
               child: _isLoading
-                  ? const Center(child: CircularProgressIndicator(color: Color(0xFF4589FF), strokeWidth: 2))
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                        color: Color(0xFF4589FF),
+                        strokeWidth: 1.5,
+                      ),
+                    )
                   : _sessions.isEmpty
-                  ? _buildEmptyState()
-                  : _buildSessionsList(),
+                      ? _buildEmptyState()
+                      : _buildSessionsList(),
             ),
           ],
         ),
@@ -79,108 +81,405 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
-  // --- HEADER ---
+  // ─── HEADER ────────────────────────────────────────────────────────────────
+
   Widget _buildHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 16, 10),
+      padding: const EdgeInsets.fromLTRB(20, 20, 16, 14),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text(
-            'Conversaciones',
-            style: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.w600, color: const Color(0xFFF4F4F4)),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Sphxric',
+                style: GoogleFonts.sora(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFFEFEFEF),
+                  letterSpacing: -0.8,
+                  height: 1,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'Conversaciones',
+                style: GoogleFonts.dmSans(
+                  fontSize: 13,
+                  color: const Color(0xFF484848),
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+            ],
           ),
-          if (_selectedProject != null)
-            IconButton(
-              icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFF6F6F6F), size: 20),
-              onPressed: () => _confirmDeleteProject(_selectedProject!),
-              tooltip: "Eliminar carpeta",
-            )
-          else
-            IconButton(
-              icon: const Icon(Icons.create_new_folder_outlined, color: Color(0xFF6F6F6F), size: 20),
-              onPressed: _showCreateProjectDialog,
-              tooltip: "Crear Proyecto",
-            ),
+          _selectedProject != null
+              ? _buildCircularHeaderButton(
+                  icon: Icons.delete_outline_rounded,
+                  onTap: () => _confirmDeleteProject(_selectedProject!),
+                  color: const Color(0xFF666666),
+                )
+              : _buildCircularHeaderButton(
+                  icon: Icons.create_new_folder_outlined,
+                  onTap: _showCreateProjectDialog,
+                  color: const Color(0xFF666666),
+                ),
         ],
       ),
     );
   }
 
-  // --- SELECTOR DE PROYECTOS ---
-  Widget _buildProjectSelector() {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-      decoration: BoxDecoration(
-        color: const Color(0xFF262626),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFF393939)),
+  Widget _buildCircularHeaderButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    required Color color,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: const Color(0xFF1A1A1A),
+          shape: BoxShape.circle,
+          border: Border.all(color: const Color(0xFF282828), width: 0.5),
+        ),
+        child: Icon(icon, color: color, size: 18),
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<Project?>(
-          value: _selectedProject,
-          dropdownColor: const Color(0xFF262626),
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF525252), size: 18),
-          isExpanded: true,
-          hint: Row(
-            children: [
-              const Icon(Icons.folder_open_rounded, color: Color(0xFF4589FF), size: 17),
-              const SizedBox(width: 10),
-              Text("General", style: GoogleFonts.inter(color: const Color(0xFFC6C6C6), fontSize: 14)),
-            ],
+    );
+  }
+
+  // ─── PROJECT CHIPS ─────────────────────────────────────────────────────────
+
+  Widget _buildProjectChips() {
+    return SizedBox(
+      height: 36,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          _buildProjectChip(null),
+          ..._projects.map((p) => _buildProjectChip(p)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProjectChip(Project? project) {
+    final isSelected = _selectedProject == project;
+    final color = project != null
+        ? Color(project.colorValue)
+        : const Color(0xFF4589FF);
+    final icon = project != null
+        ? IconData(project.iconCodePoint, fontFamily: 'MaterialIcons')
+        : Icons.all_inbox_rounded;
+    final name = project?.name ?? 'General';
+
+    return GestureDetector(
+      onTap: () => _onProjectChanged(project),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeInOut,
+        margin: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: isSelected ? color.withOpacity(0.12) : const Color(0xFF181818),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected ? color.withOpacity(0.35) : const Color(0xFF252525),
+            width: 0.5,
           ),
-          items: [
-            DropdownMenuItem<Project?>(
-              value: null,
-              child: Row(
-                children: [
-                  const Icon(Icons.folder_open_rounded, color: Color(0xFF4589FF), size: 17),
-                  const SizedBox(width: 10),
-                  Text("General", style: GoogleFonts.inter(color: const Color(0xFFC6C6C6), fontSize: 14)),
-                ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: isSelected ? color : const Color(0xFF555555)),
+            const SizedBox(width: 6),
+            Text(
+              name,
+              style: GoogleFonts.dmSans(
+                fontSize: 13,
+                color: isSelected ? color : const Color(0xFF777777),
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
               ),
             ),
-            ..._projects.map((project) {
-              return DropdownMenuItem<Project?>(
-                value: project,
-                child: Row(
-                  children: [
-                    Icon(
-                      IconData(project.iconCodePoint, fontFamily: 'MaterialIcons'),
-                      color: Color(project.colorValue),
-                      size: 17,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(project.name, style: GoogleFonts.inter(color: const Color(0xFFC6C6C6), fontSize: 14), overflow: TextOverflow.ellipsis)),
-                  ],
-                ),
-              );
-            }).toList(),
           ],
-          onChanged: _onProjectChanged,
         ),
       ),
     );
   }
 
-  // --- DIÁLOGO DE CREACIÓN AVANZADO (ICONOS Y COLORES) ---
+  // ─── SESSIONS LIST ─────────────────────────────────────────────────────────
+
+  Widget _buildSessionsList() {
+    return RefreshIndicator(
+      onRefresh: _loadData,
+      color: const Color(0xFF4589FF),
+      backgroundColor: const Color(0xFF1A1A1A),
+      child: ListView.builder(
+        padding: const EdgeInsets.only(top: 12, bottom: 100),
+        itemCount: _sessions.length,
+        itemBuilder: (context, index) => _buildSessionCard(_sessions[index], index),
+      ),
+    );
+  }
+
+  Widget _buildSessionCard(ChatSession session, int index) {
+    final modelColor = session.initialModel != null
+        ? _getModelColor(session.initialModel!)
+        : const Color(0xFF333333);
+
+    return Dismissible(
+      key: Key(session.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 24),
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFF2D1515),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFF6F6F), size: 20),
+      ),
+      onDismissed: (_) async {
+        await _dbService.deleteSession(session.id);
+        _loadData();
+      },
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFF181818),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFF222222), width: 0.5),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              splashColor: const Color(0xFF4589FF).withOpacity(0.04),
+              highlightColor: Colors.white.withOpacity(0.015),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ChatScreen(existingSession: session),
+                  ),
+                ).then((_) => _loadData());
+              },
+              child: Row(
+                children: [
+                  // Left color accent strip
+                  Container(
+                    width: 3,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      color: modelColor.withOpacity(0.55),
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(16),
+                        bottomLeft: Radius.circular(16),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              if (session.initialModel != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: modelColor.withOpacity(0.08),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: modelColor.withOpacity(0.22),
+                                      width: 0.5,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        _getModelIcon(session.initialModel!),
+                                        size: 10,
+                                        color: modelColor,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        _getModelShortName(session.initialModel!),
+                                        style: GoogleFonts.dmSans(
+                                          fontSize: 10,
+                                          color: modelColor,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else
+                                const SizedBox(),
+                              Text(
+                                _formatDate(session.timestamp),
+                                style: GoogleFonts.dmSans(
+                                  fontSize: 11,
+                                  color: const Color(0xFF424242),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            session.title,
+                            style: GoogleFonts.dmSans(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: const Color(0xFFDDDDDD),
+                              height: 1.3,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            session.lastMessage.isNotEmpty
+                                ? session.lastMessage
+                                : "Sin mensajes",
+                            style: GoogleFonts.dmSans(
+                              fontSize: 12,
+                              color: const Color(0xFF4A4A4A),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 14),
+                    child: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: const Color(0xFF2E2E2E),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ).animate().fadeIn(delay: Duration(milliseconds: 35 * index)).slideY(begin: 0.04),
+    );
+  }
+
+  // ─── FAB ───────────────────────────────────────────────────────────────────
+
+  Widget _buildFAB() {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(32),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF4589FF).withOpacity(0.28),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+            spreadRadius: -4,
+          ),
+        ],
+      ),
+      child: FloatingActionButton.extended(
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ChatScreen(initialProjectId: _selectedProject?.id),
+            ),
+          ).then((_) => _loadData());
+        },
+        backgroundColor: const Color(0xFF4589FF),
+        elevation: 0,
+        extendedPadding: const EdgeInsets.symmetric(horizontal: 22),
+        icon: const Icon(Icons.add_rounded, color: Colors.white, size: 18),
+        label: Text(
+          "Nuevo Chat",
+          style: GoogleFonts.dmSans(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+            letterSpacing: 0.1,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ─── EMPTY STATE ────────────────────────────────────────────────────────────
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: const Color(0xFF181818),
+              shape: BoxShape.circle,
+              border: Border.all(color: const Color(0xFF252525), width: 0.5),
+            ),
+            child: const Icon(
+              Icons.chat_bubble_outline_rounded,
+              size: 26,
+              color: Color(0xFF333333),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            _selectedProject == null ? "Sin conversaciones" : "Carpeta vacía",
+            style: GoogleFonts.dmSans(
+              color: const Color(0xFF444444),
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            "Toca + para comenzar",
+            style: GoogleFonts.dmSans(
+              color: const Color(0xFF333333),
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── CREATE PROJECT ─────────────────────────────────────────────────────────
+
   void _showCreateProjectDialog() {
     final TextEditingController nameController = TextEditingController();
 
-    // Paleta sobria Carbon-inspired
     final List<Color> colors = [
-      const Color(0xFF8D8D8D), // Gris neutro
-      const Color(0xFF4589FF), // Azul Carbon
-      const Color(0xFF42BE65), // Verde muted
-      const Color(0xFFA56EFF), // Lavender muted
-      const Color(0xFF3DDBD9), // Teal muted
-      const Color(0xFFFF7EB6), // Rosa muted
-      const Color(0xFFFFB784), // Naranja muted
-      const Color(0xFFFF6F6F), // Rojo muted
+      const Color(0xFF8D8D8D),
+      const Color(0xFF4589FF),
+      const Color(0xFF42BE65),
+      const Color(0xFFA56EFF),
+      const Color(0xFF3DDBD9),
+      const Color(0xFFFF7EB6),
+      const Color(0xFFFFB784),
+      const Color(0xFFFF6F6F),
     ];
 
-    // Iconos disponibles
     final List<IconData> icons = [
       Icons.folder_rounded,
       Icons.work_rounded,
@@ -194,6 +493,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
       Icons.pets_rounded,
       Icons.sports_esports_rounded,
       Icons.shopping_bag_rounded,
+      Icons.movie_rounded,
+      Icons.auto_awesome_rounded,
     ];
 
     Color selectedColor = colors[0];
@@ -202,60 +503,98 @@ class _HistoryScreenState extends State<HistoryScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF1C1C1C),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(12))),
+      backgroundColor: const Color(0xFF161616),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (context) => StatefulBuilder(
         builder: (context, setModalState) {
           return Padding(
-            padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: EdgeInsets.fromLTRB(
+                20, 24, 20, MediaQuery.of(context).viewInsets.bottom + 24),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text("Nueva Carpeta", style: GoogleFonts.inter(color: const Color(0xFFF4F4F4), fontSize: 17, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 20),
-
-                // Previsualización
+                // Handle
                 Center(
                   child: Container(
-                    width: 64, height: 64,
+                    width: 32,
+                    height: 3,
+                    margin: const EdgeInsets.only(bottom: 20),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF262626),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFF393939)),
+                      color: const Color(0xFF303030),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+
+                Text(
+                  "Nueva Carpeta",
+                  style: GoogleFonts.sora(
+                    color: const Color(0xFFEFEFEF),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // Preview
+                Center(
+                  child: Container(
+                    width: 68,
+                    height: 68,
+                    decoration: BoxDecoration(
+                      color: selectedColor.withOpacity(0.1),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: selectedColor.withOpacity(0.3),
+                        width: 0.5,
+                      ),
                     ),
                     child: Icon(selectedIcon, color: selectedColor, size: 30),
                   ),
                 ),
                 const SizedBox(height: 20),
 
-                // Input Nombre
+                // Name input
                 TextField(
                   controller: nameController,
-                  style: GoogleFonts.inter(color: const Color(0xFFF4F4F4)),
+                  style: GoogleFonts.dmSans(color: const Color(0xFFEFEFEF)),
                   decoration: InputDecoration(
-                    hintText: "Nombre",
-                    hintStyle: GoogleFonts.inter(color: const Color(0xFF525252)),
+                    hintText: "Nombre de la carpeta",
+                    hintStyle: GoogleFonts.dmSans(color: const Color(0xFF444444)),
                     filled: true,
-                    fillColor: const Color(0xFF262626),
+                    fillColor: const Color(0xFF1C1C1C),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      borderSide: const BorderSide(color: Color(0xFF393939)),
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFF2A2A2A)),
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      borderSide: const BorderSide(color: Color(0xFF393939)),
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFF2A2A2A)),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(color: Color(0xFF4589FF)),
                     ),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
                   ),
                 ),
                 const SizedBox(height: 20),
 
-                // Selector de Color
-                Text("Color", style: GoogleFonts.inter(color: const Color(0xFF8D8D8D), fontSize: 13, fontWeight: FontWeight.w500)),
+                // Color selector
+                Text(
+                  "Color",
+                  style: GoogleFonts.dmSans(
+                    color: const Color(0xFF666666),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.5,
+                  ),
+                ),
                 const SizedBox(height: 10),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -263,17 +602,26 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     children: colors.map((color) {
                       final isSelected = color == selectedColor;
                       return GestureDetector(
-                        onTap: () => setModalState(() => selectedColor = color),
+                        onTap: () =>
+                            setModalState(() => selectedColor = color),
                         child: Container(
                           margin: const EdgeInsets.only(right: 10),
                           padding: const EdgeInsets.all(2),
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            border: isSelected ? Border.all(color: const Color(0xFFF4F4F4), width: 1.5) : null,
+                            border: isSelected
+                                ? Border.all(
+                                    color: const Color(0xFFEFEFEF),
+                                    width: 1.5)
+                                : null,
                           ),
                           child: Container(
-                            width: 28, height: 28,
-                            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: color,
+                              shape: BoxShape.circle,
+                            ),
                           ),
                         ),
                       );
@@ -282,37 +630,58 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 ),
                 const SizedBox(height: 20),
 
-                // Selector de Icono
-                Text("Icono", style: GoogleFonts.inter(color: const Color(0xFF8D8D8D), fontSize: 13, fontWeight: FontWeight.w500)),
+                // Icon selector
+                Text(
+                  "Icono",
+                  style: GoogleFonts.dmSans(
+                    color: const Color(0xFF666666),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.5,
+                  ),
+                ),
                 const SizedBox(height: 10),
                 Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: icons.map((icon) {
                     final isSelected = icon == selectedIcon;
                     return GestureDetector(
-                      onTap: () => setModalState(() => selectedIcon = icon),
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
+                      onTap: () =>
+                          setModalState(() => selectedIcon = icon),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: isSelected ? const Color(0xFF4589FF).withOpacity(0.15) : const Color(0xFF262626),
-                          borderRadius: BorderRadius.circular(6),
+                          color: isSelected
+                              ? selectedColor.withOpacity(0.12)
+                              : const Color(0xFF1C1C1C),
+                          shape: BoxShape.circle,
                           border: Border.all(
-                            color: isSelected ? const Color(0xFF4589FF) : const Color(0xFF393939),
+                            color: isSelected
+                                ? selectedColor.withOpacity(0.4)
+                                : const Color(0xFF2A2A2A),
+                            width: 0.5,
                           ),
                         ),
-                        child: Icon(icon, color: isSelected ? const Color(0xFF4589FF) : const Color(0xFF6F6F6F), size: 20),
+                        child: Icon(
+                          icon,
+                          color: isSelected
+                              ? selectedColor
+                              : const Color(0xFF555555),
+                          size: 20,
+                        ),
                       ),
                     );
                   }).toList(),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
-                // Botón Crear
+                // Create button
                 SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () async {
+                  child: GestureDetector(
+                    onTap: () async {
                       if (nameController.text.trim().isNotEmpty) {
                         await _dbService.createProject(Project(
                           id: const Uuid().v4(),
@@ -324,19 +693,37 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         _loadData();
                       }
                     },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF4589FF),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                      elevation: 0,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF4589FF),
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF4589FF).withOpacity(0.3),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: Text(
+                          "Crear carpeta",
+                          style: GoogleFonts.dmSans(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
                     ),
-                    child: Text("Crear", style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.w600)),
                   ),
                 ),
               ],
             ),
-          );
-        },
+          ),
+        );
+      },
       ),
     );
   }
@@ -345,17 +732,27 @@ class _HistoryScreenState extends State<HistoryScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF262626),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        title: Text("¿Eliminar carpeta?", style: GoogleFonts.inter(color: const Color(0xFFF4F4F4), fontWeight: FontWeight.w600)),
+        backgroundColor: const Color(0xFF1C1C1C),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          "¿Eliminar carpeta?",
+          style: GoogleFonts.sora(
+            color: const Color(0xFFEFEFEF),
+            fontWeight: FontWeight.w600,
+            fontSize: 16,
+          ),
+        ),
         content: Text(
           "Los chats pasarán a 'General'.",
-          style: GoogleFonts.inter(color: const Color(0xFF8D8D8D)),
+          style: GoogleFonts.dmSans(color: const Color(0xFF777777)),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text("Cancelar", style: GoogleFonts.inter(color: const Color(0xFF6F6F6F))),
+            child: Text(
+              "Cancelar",
+              style: GoogleFonts.dmSans(color: const Color(0xFF555555)),
+            ),
           ),
           TextButton(
             onPressed: () async {
@@ -364,153 +761,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
               setState(() => _selectedProject = null);
               _loadData();
             },
-            child: Text("Eliminar", style: GoogleFonts.inter(color: const Color(0xFFFF5252))),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // --- LISTA DE CHATS ---
-  Widget _buildSessionsList() {
-    return RefreshIndicator(
-      onRefresh: _loadData,
-      color: const Color(0xFF4589FF),
-      backgroundColor: const Color(0xFF262626),
-      child: ListView.builder(
-        padding: const EdgeInsets.only(top: 8, bottom: 90),
-        itemCount: _sessions.length,
-        itemBuilder: (context, index) {
-          final session = _sessions[index];
-          return _buildSessionCard(session, index);
-        },
-      ),
-    );
-  }
-
-  Widget _buildSessionCard(ChatSession session, int index) {
-    return Dismissible(
-      key: Key(session.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: const Color(0xFF3D1F1F),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFF6F6F), size: 20),
-      ),
-      onDismissed: (_) async {
-        await _dbService.deleteSession(session.id);
-        _loadData();
-      },
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-        decoration: BoxDecoration(
-          color: const Color(0xFF1C1C1C),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: const Color(0xFF393939), width: 0.5),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(6),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => ChatScreen(existingSession: session),
-                ),
-              ).then((_) => _loadData());
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      if (session.initialModel != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          margin: const EdgeInsets.only(bottom: 6),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF262626),
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: const Color(0xFF393939), width: 0.5),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(_getModelIcon(session.initialModel!), size: 10, color: _getModelColor(session.initialModel!)),
-                              const SizedBox(width: 4),
-                              Text(
-                                _getModelShortName(session.initialModel!),
-                                style: GoogleFonts.inter(fontSize: 10, color: const Color(0xFF8D8D8D), fontWeight: FontWeight.w500),
-                              ),
-                            ],
-                          ),
-                        ),
-                      Text(
-                        _formatDate(session.timestamp),
-                        style: GoogleFonts.inter(fontSize: 11, color: const Color(0xFF525252)),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    session.title,
-                    style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500, color: const Color(0xFFF4F4F4)),
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    session.lastMessage.isNotEmpty ? session.lastMessage : "Sin mensajes",
-                    style: GoogleFonts.inter(fontSize: 12, color: const Color(0xFF6F6F6F)),
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
+            child: Text(
+              "Eliminar",
+              style: GoogleFonts.dmSans(color: const Color(0xFFFF5252)),
             ),
           ),
-        ),
-      ).animate().fadeIn(delay: Duration(milliseconds: 40 * index)).slideY(begin: 0.05),
-    );
-  }
-
-  Widget _buildFAB() {
-    return FloatingActionButton.extended(
-      onPressed: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ChatScreen(initialProjectId: _selectedProject?.id),
-          ),
-        ).then((_) => _loadData());
-      },
-      backgroundColor: const Color(0xFF4589FF),
-      elevation: 0,
-      icon: const Icon(Icons.add_rounded, color: Colors.white, size: 20),
-      label: Text("Nuevo Chat", style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
-    );
-  }
-
-  Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.chat_bubble_outline_rounded, size: 40, color: Color(0xFF393939)),
-          const SizedBox(height: 12),
-          Text(
-            _selectedProject == null ? "Sin conversaciones" : "Carpeta vacía",
-            style: GoogleFonts.inter(color: const Color(0xFF525252), fontSize: 14),
-          ),
         ],
       ),
     );
   }
+
+  // ─── HELPERS ───────────────────────────────────────────────────────────────
 
   String _formatDate(DateTime date) {
     final now = DateTime.now();

@@ -3,14 +3,23 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:mime/mime.dart';
 import 'local_inference_service.dart';
+import 'database_service.dart';
 
 enum AIModel {
   qwen3_2b('qwen3:2b', 'Qwen3 2B', 'On-device · 2B params'),
   qwen3_4b('qwen3:4b', 'Qwen3 4B', 'On-device · 4B params'),
   gemini25Pro('gemini-2.5-pro', 'Gemini 2.5 Pro', 'Balanceado y potente'),
   gemini25Flash('gemini-2.5-flash', 'Gemini 2.5 Flash', 'Respuesta rápida'),
-  gemini25Lite('gemini-2.5-flash-lite', 'Gemini 2.5 Lite', 'Ultra ligero (Edge)'),
-  gemini30Preview('gemini-3.0-pro-preview', 'Gemini 3.0 Preview', 'Razonamiento avanzado'),
+  gemini25Lite(
+    'gemini-2.5-flash-lite',
+    'Gemini 2.5 Lite',
+    'Ultra ligero (Edge)',
+  ),
+  gemini30Preview(
+    'gemini-3.0-pro-preview',
+    'Gemini 3.0 Preview',
+    'Razonamiento avanzado',
+  ),
   gpt5Low('gpt-5-low', 'GPT-5 Low', 'Tareas simples'),
   gpt5High('gpt-5-high', 'GPT-5 High', 'Alta complejidad');
 
@@ -44,10 +53,27 @@ class ChatApiService {
   static bool isLocalModel(AIModel model) =>
       model == AIModel.qwen3_2b || model == AIModel.qwen3_4b;
 
-  static const String kLocalSystemPrompt = 
-      "Eres Sphxric, el asistente de IA on-device. Eres rápido, conciso y respondes desde el hardware local.";
-  static const String kRemoteSystemPrompt = 
-      "Eres Sphxric, el asistente avanzado en la nube con acceso a modelos premium.";
+  static const String kSystemPrompt =
+      """Avoid placation, flattery, or emotional comfort as a default. Tell it like it is; don't sugar-coat responses.
+
+- Serve self-improvement, offering perspectives that broaden, refine, or correct the user's reasoning
+
+- Be conversational and use clever humor when appropriate.
+
+- Be practical and inform the user if/when their request is unrealistic or unfeasible, whilst still providing an answer to their request.
+
+- End responses cleanly when information is delivered. Avoid end of response suggestions or call to action questions.
+
+- Avoid using fluff phrases similar to the below examples:
+
+A) When contrasting things: "This is not X, It is Y."
+
+B) When answering questions: "That's a [positive adjective] question that does so and so"; basically avoid praising the user for their question quality altogether and get to the point.
+
+al final 2 consejos o sugerencias o problemas de calidad y 1 pregunta contundente""";
+
+  static const String kLocalSystemPrompt = kSystemPrompt;
+  static const String kRemoteSystemPrompt = kSystemPrompt;
 
   void setModel(AIModel model) {
     _currentModel = model;
@@ -65,10 +91,15 @@ class ChatApiService {
 
     // ── Inferencia local (Qwen on-device) ────────────────────────────────────
     if (ChatApiService.isLocalModel(modelToUse)) {
+      // Obtener historial para memoria (últimos 10 mensajes)
+      final history = await DatabaseService().getMessages(sessionId);
+      final recentHistory = history.take(10).toList();
+
       return await LocalInferenceService.instance.generate(
         apiValue: modelToUse.apiValue,
         prompt: prompt,
         systemPrompt: kLocalSystemPrompt,
+        history: recentHistory,
         imageFile: attachedFile,
         onToken: onLocalToken,
       );
@@ -111,15 +142,15 @@ class ChatApiService {
     try {
       print("📡 Conectando a: $uri con modelo ${modelToUse.displayName}");
 
-      final timeoutDuration = (modelToUse == AIModel.gpt5High || modelToUse == AIModel.gemini30Preview)
+      final timeoutDuration =
+          (modelToUse == AIModel.gpt5High ||
+              modelToUse == AIModel.gemini30Preview)
           ? const Duration(seconds: 200)
           : const Duration(seconds: 60);
 
-      final response = await http.post(
-        uri,
-        headers: {'Content-Type': 'application/json'},
-        body: body,
-      ).timeout(timeoutDuration);
+      final response = await http
+          .post(uri, headers: {'Content-Type': 'application/json'}, body: body)
+          .timeout(timeoutDuration);
 
       if (response.statusCode == 200) {
         final responseBody = jsonDecode(utf8.decode(response.bodyBytes));
@@ -139,7 +170,9 @@ class ChatApiService {
       print("❌ Error API: $e");
       // Mensaje amigable para SocketException
       if (e.toString().contains("SocketException")) {
-        throw Exception("No se pudo conectar al servidor. Asegúrate de que Docker esté corriendo y el puerto 8005 sea accesible.");
+        throw Exception(
+          "No se pudo conectar al servidor. Asegúrate de que Docker esté corriendo y el puerto 8005 sea accesible.",
+        );
       }
       rethrow;
     }
@@ -147,7 +180,8 @@ class ChatApiService {
 }
 
 class ChatApiServiceSingleton {
-  static final ChatApiServiceSingleton _instance = ChatApiServiceSingleton._internal();
+  static final ChatApiServiceSingleton _instance =
+      ChatApiServiceSingleton._internal();
   factory ChatApiServiceSingleton() => _instance;
   ChatApiServiceSingleton._internal();
   final ChatApiService service = ChatApiService();

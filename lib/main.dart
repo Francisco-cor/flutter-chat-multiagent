@@ -10,12 +10,11 @@ void main() {
     DeviceOrientation.portraitUp,
   ]);
 
-  // Configuración inmersiva: Barra de estado transparente
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Color(0xFF161616),
+      systemNavigationBarColor: Color(0xFF111111),
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
@@ -35,12 +34,12 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
         brightness: Brightness.dark,
         primaryColor: const Color(0xFF4589FF),
-        scaffoldBackgroundColor: const Color(0xFF161616),
+        scaffoldBackgroundColor: const Color(0xFF111111),
 
-        textTheme: GoogleFonts.interTextTheme(
+        textTheme: GoogleFonts.dmSansTextTheme(
           Theme.of(context).textTheme.apply(
-            bodyColor: const Color(0xFFC6C6C6),
-            displayColor: const Color(0xFFF4F4F4),
+            bodyColor: const Color(0xFFA0A0A0),
+            displayColor: const Color(0xFFEFEFEF),
           ),
         ),
 
@@ -53,8 +52,8 @@ class MyApp extends StatelessWidget {
 
         colorScheme: const ColorScheme.dark(
           primary: Color(0xFF4589FF),
-          secondary: Color(0xFF6F6F6F),
-          surface: Color(0xFF262626),
+          secondary: Color(0xFF555555),
+          surface: Color(0xFF1A1A1A),
           error: Color(0xFFFF5252),
         ),
       ),

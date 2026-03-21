@@ -131,7 +131,7 @@ class LocalInferenceService {
       loc.path,
       modelParams: ModelParams(
         gpuLayers: gpuLayers,
-        contextSize: 2048,
+        contextSize: 8192,
       ),
     );
 
@@ -166,6 +166,7 @@ class LocalInferenceService {
     required String apiValue,
     required String prompt,
     String? systemPrompt,
+    List<Map<String, dynamic>>? history,
     File? imageFile,
     void Function(String token)? onToken,
   }) async {
@@ -180,6 +181,15 @@ class LocalInferenceService {
         role: LlamaChatRole.system,
         text: systemPrompt ?? "Eres Sphxric, un asistente de IA avanzado, amigable y conciso.",
       ),
+      // Historial de mensajes (si existe)
+      if (history != null)
+        ...history.reversed.map((msg) {
+          final bool isBot = msg['isBot'] == 1;
+          return LlamaChatMessage.fromText(
+            role: isBot ? LlamaChatRole.assistant : LlamaChatRole.user,
+            text: msg['content'] ?? '',
+          );
+        }),
       LlamaChatMessage.withContent(
         role: LlamaChatRole.user,
         content: [
