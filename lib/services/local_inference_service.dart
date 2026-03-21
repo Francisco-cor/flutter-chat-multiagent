@@ -1,34 +1,44 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:llama_cpp_dart/llama_cpp_dart.dart';
+import 'package:llamadart/llamadart.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Metadatos de un modelo local.
 class LocalModelInfo {
-  final String fileName;  // nombre exacto del .gguf en el dispositivo
-  final int sizeBytes;    // tamaño esperado (para validar que está completo)
+  final String fileName;       // nombre exacto del .gguf en el dispositivo
+  final String? visionFileName; // nombre del .gguf de vision (mmproj) opcional
+  final int sizeBytes;         // tamaño esperado del modelo principal
+  final int? visionSizeBytes;   // tamaño esperado del modelo de visión
 
-  const LocalModelInfo({required this.fileName, required this.sizeBytes});
+  const LocalModelInfo({
+    required this.fileName,
+    this.visionFileName,
+    required this.sizeBytes,
+    this.visionSizeBytes,
+  });
 }
 
-/// Registry de modelos. El fileName debe coincidir exactamente con el archivo
-/// que copias al dispositivo via USB.
+/// Registry de modelos.
 const Map<String, LocalModelInfo> kLocalModels = {
   'qwen3:2b': LocalModelInfo(
-    fileName: 'qwen3-2b-q4_k_m.gguf',
-    sizeBytes: 1_530_000_000,
+    fileName: 'Qwen3.5-2B-Q4_K_M.gguf',
+    sizeBytes: 1000000000, 
+    visionFileName: 'mmproj-Qwen3.5-2B-BF16.gguf',
+    visionSizeBytes: 500000000, 
   ),
   'qwen3:4b': LocalModelInfo(
-    fileName: 'qwen3-4b-q4_k_m.gguf',
-    sizeBytes: 2_600_000_000,
+    fileName: 'Qwen3.5-4B-Q4_K_M.gguf',
+    sizeBytes: 2000000000, 
+    visionFileName: 'mmproj-Qwen3.5-4B-BF16.gguf',
+    visionSizeBytes: 500000000,
   ),
 };
 
-/// Resultado de buscar un modelo en el dispositivo.
 class ModelLocation {
   final String path;
+  final String? visionPath;
   final ModelSource source;
-  const ModelLocation(this.path, this.source);
+  const ModelLocation(this.path, this.source, {this.visionPath});
 }
 
 enum ModelSource { externalStorage, appDocuments, notFound }
@@ -37,72 +47,114 @@ class LocalInferenceService {
   LocalInferenceService._();
   static final LocalInferenceService instance = LocalInferenceService._();
 
-  LlamaParent? _llamaParent;
+  LlamaEngine? _engine;
   String? _loadedModelApiValue;
+  bool _loadedWithVision = false;
 
-  // ── GPU layers (ajustable por device) ─────────────────────────────────────
-  // Pixel 7 Pro (Tensor G2, Mali G710): prueba con 20-32 capas en GPU (Vulkan)
-  // S10+ Exynos: 0 (CPU) — el driver Vulkan de Mali no siempre es estable
-  // S10+ Snapdragon: prueba con 15-20
-  static int gpuLayers = 0; // cambia aquí o expón como setting en la app
+  static int gpuLayers = 5;
 
-  // ── Búsqueda de archivo ────────────────────────────────────────────────────
-
-  /// Busca el GGUF en este orden de prioridad:
-  ///   1. Android/data/[pkg]/files/models/  ← pegas aquí via USB (sin permisos)
-  ///   2. /sdcard/models/                   ← alternativa con cable
-  ///   3. getApplicationDocumentsDirectory() ← si lo descargaste antes
   Future<ModelLocation> findModel(String apiValue) async {
     final info = kLocalModels[apiValue];
     if (info == null) return const ModelLocation('', ModelSource.notFound);
 
-    // 1. External app-specific directory (visible via USB, sin READ_EXTERNAL_STORAGE)
+    String? path;
+    String? visionPath;
+    ModelSource source = ModelSource.notFound;
+
     final extDir = await getExternalStorageDirectory();
     if (extDir != null) {
-      final extPath = '${extDir.path}/models/${info.fileName}';
-      if (await _fileExists(extPath)) {
-        return ModelLocation(extPath, ModelSource.externalStorage);
+      final baseDir = '${extDir.path}/models';
+      final p = '$baseDir/${info.fileName}';
+      if (await _fileExists(p, info.fileName, info.sizeBytes)) {
+        path = p;
+        source = ModelSource.externalStorage;
+        if (info.visionFileName != null) {
+          final vp = '$baseDir/${info.visionFileName}';
+          if (await _fileExists(vp, info.visionFileName!, info.visionSizeBytes ?? 0)) {
+            visionPath = vp;
+          }
+        }
       }
-      // Crea la carpeta para que el usuario sepa donde copiar
-      await Directory('${extDir.path}/models').create(recursive: true);
     }
 
-    // 2. /sdcard/models/ (requiere READ_EXTERNAL_STORAGE en Android <10)
-    final sdcardPath = '/sdcard/models/${info.fileName}';
-    if (await _fileExists(sdcardPath)) {
-      return ModelLocation(sdcardPath, ModelSource.externalStorage);
+    if (source == ModelSource.notFound) {
+      final baseDir = '/sdcard/models';
+      final p = '$baseDir/${info.fileName}';
+      if (await _fileExists(p, info.fileName, info.sizeBytes)) {
+        path = p;
+        source = ModelSource.externalStorage;
+        if (info.visionFileName != null) {
+          final vp = '$baseDir/${info.visionFileName}';
+          if (await _fileExists(vp, info.visionFileName!, info.visionSizeBytes ?? 0)) {
+            visionPath = vp;
+          }
+        }
+      }
     }
 
-    // 3. App documents (si se descargó previamente)
-    final docsDir = await getApplicationDocumentsDirectory();
-    final docsPath = '${docsDir.path}/local_models/${info.fileName}';
-    if (await _fileExists(docsPath)) {
-      return ModelLocation(docsPath, ModelSource.appDocuments);
-    }
-
-    return const ModelLocation('', ModelSource.notFound);
+    return ModelLocation(path ?? '', source, visionPath: visionPath);
   }
 
-  Future<bool> _fileExists(String path) async {
+  Future<bool> _fileExists(String path, String fileName, int expectedSize) async {
     final file = File(path);
     if (!await file.exists()) return false;
-    final info = kLocalModels.entries
-        .firstWhere((e) => path.endsWith(e.value.fileName),
-            orElse: () => const MapEntry('', LocalModelInfo(fileName: '', sizeBytes: 0)))
-        .value;
-    if (info.sizeBytes == 0) return true; // no podemos validar
     final stat = await file.stat();
-    return stat.size > (info.sizeBytes * 0.85).toInt();
+    return stat.size > (expectedSize * 0.85).toInt();
   }
 
-  /// True si el modelo está disponible (en cualquier ubicación).
   Future<bool> isAvailable(String apiValue) async {
     final loc = await findModel(apiValue);
     return loc.source != ModelSource.notFound;
   }
 
-  /// Ruta canónica donde el usuario debe copiar los archivos via USB.
-  /// Se muestra en la UI para guiar al usuario.
+  Future<void> _loadModel(String apiValue, {bool withVision = false}) async {
+    if (_loadedModelApiValue == apiValue &&
+        _engine != null &&
+        _loadedWithVision == withVision) return;
+
+    print("🔄 Recargando con llamadart: $apiValue (Visión: $withVision)");
+
+    await _unload();
+
+    final loc = await findModel(apiValue);
+    if (loc.source == ModelSource.notFound) {
+      throw Exception('Modelo no encontrado.');
+    }
+
+    _engine = LlamaEngine(LlamaBackend());
+    
+    // Configurar logs opcionalmente
+    await _engine!.setLogLevel(LlamaLogLevel.none);
+
+    // Cargar modelo base con ModelParams
+    await _engine!.loadModel(
+      loc.path,
+      modelParams: ModelParams(
+        gpuLayers: gpuLayers,
+        contextSize: 2048,
+      ),
+    );
+
+    // Cargar proyector si es necesario
+    final effectiveVisionPath = withVision ? loc.visionPath : null;
+    if (effectiveVisionPath != null) {
+      print("👁️ Cargando proyector multimodal: $effectiveVisionPath");
+      await _engine!.loadMultimodalProjector(effectiveVisionPath);
+    }
+
+    _loadedModelApiValue = apiValue;
+    _loadedWithVision = (effectiveVisionPath != null);
+  }
+
+  Future<void> _unload() async {
+    if (_engine != null) {
+      await _engine!.dispose();
+      _engine = null;
+      _loadedModelApiValue = null;
+      _loadedWithVision = false;
+    }
+  }
+
   Future<String> expectedCopyPath(String apiValue) async {
     final info = kLocalModels[apiValue]!;
     final extDir = await getExternalStorageDirectory();
@@ -110,88 +162,45 @@ class LocalInferenceService {
     return '/sdcard/models/${info.fileName}';
   }
 
-  // ── Carga del modelo ───────────────────────────────────────────────────────
-
-  Future<void> _loadModel(String apiValue) async {
-    if (_loadedModelApiValue == apiValue && _llamaParent != null) return;
-
-    await _unload();
-
-    final loc = await findModel(apiValue);
-    if (loc.source == ModelSource.notFound) {
-      throw Exception('Modelo no encontrado. Copia el archivo .gguf al dispositivo.');
-    }
-
-    final modelParams = ModelParams()
-      ..nGpuLayers = gpuLayers;
-
-    final contextParams = ContextParams()
-      ..nCtx = 2048
-      ..nBatch = 512
-      ..nThreads = 4
-      ..nThreadsBatch = 4
-      ..nPredict = 512;
-
-    final samplerParams = SamplerParams()
-      ..temp = 0.7
-      ..topK = 40
-      ..topP = 0.9;
-
-    final loadCmd = LlamaLoad(
-      path: loc.path,
-      modelParams: modelParams,
-      contextParams: contextParams,
-      samplingParams: samplerParams,
-    );
-
-    // ChatMLFormat = template <|im_start|> / <|im_end|> que usa Qwen3
-    _llamaParent = LlamaParent(loadCmd, ChatMLFormat());
-    await _llamaParent!.init();
-    _loadedModelApiValue = apiValue;
-  }
-
-  Future<void> _unload() async {
-    if (_llamaParent != null) {
-      await _llamaParent!.dispose();
-      _llamaParent = null;
-      _loadedModelApiValue = null;
-    }
-  }
-
-  // ── Inferencia ─────────────────────────────────────────────────────────────
-
   Future<String> generate({
     required String apiValue,
     required String prompt,
+    String? systemPrompt,
+    File? imageFile,
     void Function(String token)? onToken,
   }) async {
-    await _loadModel(apiValue);
+    await _loadModel(apiValue, withVision: imageFile != null);
 
     final buffer = StringBuffer();
-    final completer = Completer<String>();
-    late StreamSubscription<String> tokenSub;
-    late StreamSubscription<CompletionEvent> doneSub;
+    
+    // Construir mensaje multimodal o simple
+    final List<LlamaChatMessage> messages = [
+      // Identidad de Sphxric vía sistema
+      LlamaChatMessage.fromText(
+        role: LlamaChatRole.system,
+        text: systemPrompt ?? "Eres Sphxric, un asistente de IA avanzado, amigable y conciso.",
+      ),
+      LlamaChatMessage.withContent(
+        role: LlamaChatRole.user,
+        content: [
+          if (imageFile != null) LlamaImageContent(path: imageFile.path),
+          LlamaTextContent(prompt),
+        ],
+      ),
+    ];
 
-    tokenSub = _llamaParent!.stream.listen((token) {
-      buffer.write(token);
-      onToken?.call(token);
-    });
+    // Stream de respuesta
+    final responseStream = _engine!.create(messages);
 
-    final promptId = await _llamaParent!.sendPrompt(prompt);
-
-    doneSub = _llamaParent!.completions.listen((event) {
-      if (event.promptId == promptId && !completer.isCompleted) {
-        tokenSub.cancel();
-        doneSub.cancel();
-        if (event.success) {
-          completer.complete(buffer.toString().trim());
-        } else {
-          completer.completeError(event.errorDetails ?? 'Error en inferencia local');
-        }
+    await for (final chunk in responseStream) {
+      final content = chunk.choices.first.delta.content;
+      if (content != null) {
+        buffer.write(content);
+        onToken?.call(content);
       }
-    });
+    }
 
-    return completer.future;
+    return buffer.toString().trim();
   }
 
   Future<void> dispose() => _unload();

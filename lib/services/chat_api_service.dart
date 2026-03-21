@@ -5,14 +5,14 @@ import 'package:mime/mime.dart';
 import 'local_inference_service.dart';
 
 enum AIModel {
+  qwen3_2b('qwen3:2b', 'Qwen3 2B', 'On-device · 2B params'),
+  qwen3_4b('qwen3:4b', 'Qwen3 4B', 'On-device · 4B params'),
   gemini25Pro('gemini-2.5-pro', 'Gemini 2.5 Pro', 'Balanceado y potente'),
   gemini25Flash('gemini-2.5-flash', 'Gemini 2.5 Flash', 'Respuesta rápida'),
   gemini25Lite('gemini-2.5-flash-lite', 'Gemini 2.5 Lite', 'Ultra ligero (Edge)'),
   gemini30Preview('gemini-3.0-pro-preview', 'Gemini 3.0 Preview', 'Razonamiento avanzado'),
   gpt5Low('gpt-5-low', 'GPT-5 Low', 'Tareas simples'),
-  gpt5High('gpt-5-high', 'GPT-5 High', 'Alta complejidad'),
-  qwen3_2b('qwen3:2b', 'Qwen3 2B', 'On-device · 2B params'),
-  qwen3_4b('qwen3:4b', 'Qwen3 4B', 'On-device · 4B params');
+  gpt5High('gpt-5-high', 'GPT-5 High', 'Alta complejidad');
 
   final String apiValue;
   final String displayName;
@@ -35,7 +35,7 @@ class ChatApiService {
     return "http://localhost:8005/api/v1";
   }
 
-  AIModel _currentModel = AIModel.gemini25Pro;
+  AIModel _currentModel = AIModel.qwen3_2b;
   bool _useSearch = false;
 
   AIModel get currentModel => _currentModel;
@@ -43,6 +43,11 @@ class ChatApiService {
   /// Devuelve true si el modelo corre on-device (no necesita conexión al servidor).
   static bool isLocalModel(AIModel model) =>
       model == AIModel.qwen3_2b || model == AIModel.qwen3_4b;
+
+  static const String kLocalSystemPrompt = 
+      "Eres Sphxric, el asistente de IA on-device. Eres rápido, conciso y respondes desde el hardware local.";
+  static const String kRemoteSystemPrompt = 
+      "Eres Sphxric, el asistente avanzado en la nube con acceso a modelos premium.";
 
   void setModel(AIModel model) {
     _currentModel = model;
@@ -63,6 +68,8 @@ class ChatApiService {
       return await LocalInferenceService.instance.generate(
         apiValue: modelToUse.apiValue,
         prompt: prompt,
+        systemPrompt: kLocalSystemPrompt,
+        imageFile: attachedFile,
         onToken: onLocalToken,
       );
     }
@@ -92,7 +99,7 @@ class ChatApiService {
 
     final body = jsonEncode({
       'session_id': sessionId,
-      'prompt': prompt,
+      'prompt': "$kRemoteSystemPrompt $prompt",
       'model': modelToUse.apiValue,
       'use_search': searchToUse,
       'image_base64': imageBase64,

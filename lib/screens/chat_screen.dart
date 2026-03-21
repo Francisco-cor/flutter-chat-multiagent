@@ -35,7 +35,7 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _isLoading = false;
 
   final ChatUser _currentUser = ChatUser(id: '1', firstName: 'Tú');
-  final ChatUser _botUser = ChatUser(id: '2', firstName: 'Clara');
+  final ChatUser _botUser = ChatUser(id: '2', firstName: 'Sphxric');
 
   List<ChatMessage> _messages = [];
   final List<ChatUser> _typingUsers = [];
@@ -136,7 +136,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Clara AI',
+                    'Sphxric',
                     style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: const Color(0xFFF4F4F4), height: 1),
                   ),
                   Text(
@@ -285,14 +285,8 @@ class _ChatScreenState extends State<ChatScreen> {
             return _customMessageBuilder(msg);
           }
       ),
-      // CORRECCIÓN DEFINITIVA INPUT: inputDisabled + propiedades en zero
-      inputOptions: const InputOptions(
-        inputDisabled: true, // Esto oculta el botón de enviar y deshabilita la lógica interna
-        alwaysShowSend: false,
-        inputToolbarMargin: EdgeInsets.zero,
-        inputToolbarPadding: EdgeInsets.zero,
-        inputTextStyle: TextStyle(height: 0),
-      ),
+      // CORRECCIÓN DEFINITIVA INPUT: readOnly oculta el toolbar nativo de DashChat
+      readOnly: true,
     );
   }
 
@@ -480,40 +474,66 @@ class _ChatScreenState extends State<ChatScreen> {
           attachmentPath: tempAttachment?.path
       );
 
+      // Creamos el mensaje del bot VACÍO primero para ir llenándolo (Streaming)
+      final botMsg = ChatMessage(
+        user: _botUser,
+        createdAt: DateTime.now(),
+        text: "", // Empezamos vacío
+      );
+      
+      final botMsgId = botMsg.createdAt.millisecondsSinceEpoch.toString();
+      _messageModels[botMsgId] = _currentModel;
+
+      setState(() {
+        _messages.insert(0, botMsg);
+      });
+
       final reply = await _chatService.sendMessage(
         sessionId: _sessionId,
         prompt: text,
         attachedFile: tempAttachment,
         specificModel: _currentModel,
         useSearch: _isWebSearchEnabled,
+        onLocalToken: (token) {
+          // Actualización en tiempo real
+          setState(() {
+            // Buscamos el mensaje en la lista y lo actualizamos
+            final index = _messages.indexWhere((m) => 
+                m.user.id == _botUser.id && 
+                m.createdAt == botMsg.createdAt);
+            if (index != -1) {
+              final updatedText = _messages[index].text + token;
+              _messages[index] = ChatMessage(
+                user: _botUser,
+                createdAt: botMsg.createdAt,
+                text: updatedText,
+              );
+            }
+          });
+        },
       );
 
-      final botMsg = ChatMessage(
-        user: _botUser,
-        createdAt: DateTime.now(),
-        text: reply,
-      );
-
-      _messageModels[botMsg.createdAt.millisecondsSinceEpoch.toString()] = _currentModel;
-
-      setState(() => _messages.insert(0, botMsg));
-
+      // Al final, guardamos la respuesta completa en DB
       await _dbService.saveMessage(
           sessionId: _sessionId,
-          content: reply,
+          content: reply.trim(),
           isBot: true,
           timestamp: botMsg.createdAt
       );
 
     } catch (e) {
-      setState(() => _messages.insert(0, ChatMessage(
-          user: _botUser, createdAt: DateTime.now(), text: "Error: $e"
-      )));
+      if (mounted) {
+        setState(() => _messages.insert(0, ChatMessage(
+            user: _botUser, createdAt: DateTime.now(), text: "Error: $e"
+        )));
+      }
     } finally {
-      setState(() {
-        _typingUsers.remove(_botUser);
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _typingUsers.remove(_botUser);
+          _isLoading = false;
+        });
+      }
     }
   }
 
