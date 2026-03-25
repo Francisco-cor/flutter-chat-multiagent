@@ -31,7 +31,7 @@ class _ChatScreenState extends State<ChatScreen> {
   late String _sessionId;
   late final TextEditingController _inputController;
 
-  AIModel _currentModel = AIModel.gemini25Pro;
+  AIModel _currentModel = AIModel.gemini31Pro;
   bool _isWebSearchEnabled = false;
   bool _isLoading = false;
 
@@ -51,7 +51,8 @@ class _ChatScreenState extends State<ChatScreen> {
     _inputController = TextEditingController();
     _currentModel = _chatService.currentModel;
     if (_currentModel.apiValue.contains('gpt') ||
-        _currentModel.apiValue.contains('qwen')) {
+        _currentModel.apiValue.contains('qwen') ||
+        _currentModel.apiValue.contains('claude')) {
       _isWebSearchEnabled = false;
     }
     _initializeSession();
@@ -348,7 +349,8 @@ class _ChatScreenState extends State<ChatScreen> {
           _currentModel = model;
           _chatService.setModel(model);
           if (model.apiValue.contains('gpt') ||
-              model.apiValue.contains('qwen')) {
+              model.apiValue.contains('qwen') ||
+              model.apiValue.contains('claude')) {
             _isWebSearchEnabled = false;
           }
         });
@@ -658,7 +660,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _buildFloatingInputIsland() {
     final bool isNoSearch = _currentModel.apiValue.contains('gpt') ||
-        _currentModel.apiValue.contains('qwen');
+        _currentModel.apiValue.contains('qwen') ||
+        _currentModel.apiValue.contains('claude');
 
     return Container(
       margin: EdgeInsets.fromLTRB(
@@ -934,22 +937,39 @@ class _ChatScreenState extends State<ChatScreen> {
         attachedFile: tempAttachment,
         specificModel: _currentModel,
         useSearch: _isWebSearchEnabled,
-        onLocalToken: (token) {
-          setState(() {
-            final index = _messages.indexWhere((m) =>
-                m.user.id == _botUser.id &&
-                m.createdAt == botMsg.createdAt);
-            if (index != -1) {
-              final updatedText = _messages[index].text + token;
-              _messages[index] = ChatMessage(
-                user: _botUser,
-                createdAt: botMsg.createdAt,
-                text: updatedText,
-              );
-            }
-          });
+        onToken: (token) {
+          if (mounted) {
+            setState(() {
+              final index = _messages.indexWhere((m) =>
+                  m.user.id == _botUser.id &&
+                  m.createdAt == botMsg.createdAt);
+              if (index != -1) {
+                final updatedText = _messages[index].text + token;
+                _messages[index] = ChatMessage(
+                  user: _botUser,
+                  createdAt: botMsg.createdAt,
+                  text: updatedText,
+                );
+              }
+            });
+          }
         },
       );
+
+      // Ensure the bot message shows the complete final reply
+      if (mounted) {
+        setState(() {
+          final index = _messages.indexWhere((m) =>
+              m.user.id == _botUser.id && m.createdAt == botMsg.createdAt);
+          if (index != -1) {
+            _messages[index] = ChatMessage(
+              user: _botUser,
+              createdAt: botMsg.createdAt,
+              text: reply.trim(),
+            );
+          }
+        });
+      }
 
       await _dbService.saveMessage(
         sessionId: _sessionId,
@@ -1192,15 +1212,17 @@ class _ChatScreenState extends State<ChatScreen> {
   IconData _getModelIcon(AIModel model) {
     if (model.apiValue.contains('qwen')) return Icons.memory_rounded;
     if (model.apiValue.contains('gpt')) return Icons.bolt_rounded;
+    if (model.apiValue.contains('claude')) return Icons.psychology_rounded;
+    if (model.apiValue.contains('flash') && model.apiValue.contains('lite'))
+      return Icons.speed_rounded;
     if (model.apiValue.contains('flash')) return Icons.flash_on_rounded;
-    if (model.apiValue.contains('lite')) return Icons.speed_rounded;
-    if (model.apiValue.contains('preview')) return Icons.science_rounded;
     return Icons.auto_awesome_rounded;
   }
 
   Color _getModelColor(AIModel model) {
     if (model.apiValue.contains('qwen')) return const Color(0xFFA56EFF);
     if (model.apiValue.contains('gpt')) return const Color(0xFF42BE65);
+    if (model.apiValue.contains('claude')) return const Color(0xFFFF9A3C);
     return const Color(0xFF4589FF);
   }
 }

@@ -1,27 +1,27 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:mime/mime.dart';
+import 'package:uuid/uuid.dart';
 import 'local_inference_service.dart';
 import 'database_service.dart';
 
 enum AIModel {
   qwen3_2b('qwen3:2b', 'Qwen3 2B', 'On-device · 2B params'),
   qwen3_4b('qwen3:4b', 'Qwen3 4B', 'On-device · 4B params'),
-  gemini25Pro('gemini-2.5-pro', 'Gemini 2.5 Pro', 'Balanceado y potente'),
-  gemini25Flash('gemini-2.5-flash', 'Gemini 2.5 Flash', 'Respuesta rápida'),
-  gemini25Lite(
-    'gemini-2.5-flash-lite',
-    'Gemini 2.5 Lite',
-    'Ultra ligero (Edge)',
+  gemini31Pro('gemini-3.1-pro', 'Gemini 3.1 Pro', 'Balanceado / Alta capacidad'),
+  gemini3Flash('gemini-3-flash', 'Gemini 3 Flash', 'Rápido / Económico'),
+  gemini31FlashLite(
+    'gemini-3.1-flash-lite',
+    'Gemini 3.1 Flash Lite',
+    'Ultra baja latencia',
   ),
-  gemini30Preview(
-    'gemini-3.0-pro-preview',
-    'Gemini 3.0 Preview',
-    'Razonamiento avanzado',
-  ),
-  gpt5Low('gpt-5-low', 'GPT-5 Low', 'Tareas simples'),
-  gpt5High('gpt-5-high', 'GPT-5 High', 'Alta complejidad');
+  gpt54Mini('gpt-5.4-mini', 'GPT-5.4 Mini', 'Razonamiento bajo'),
+  gpt54Medium('gpt-5.4-medium', 'GPT-5.4 Medium', 'Razonamiento medio'),
+  gpt54High('gpt-5.4-high', 'GPT-5.4 High', 'Razonamiento alto'),
+  claudeSonnet46('claude-sonnet-4-6', 'Claude Sonnet 4.6', 'Balanceado'),
+  claudeHaiku45('claude-haiku-4-5', 'Claude Haiku 4.5', 'Rápido / Económico');
 
   final String apiValue;
   final String displayName;
@@ -44,10 +44,15 @@ class ChatApiService {
     return "http://localhost:8005/api/v1";
   }
 
-  AIModel _currentModel = AIModel.qwen3_2b;
+  AIModel _currentModel = AIModel.gemini31Pro;
   bool _useSearch = false;
 
+  // Token de autenticación opcional (POST /api/v1/auth/login)
+  String? _authToken;
+
   AIModel get currentModel => _currentModel;
+
+  void setAuthToken(String? token) => _authToken = token;
 
   /// Devuelve true si el modelo corre on-device (no necesita conexión al servidor).
   static bool isLocalModel(AIModel model) =>
@@ -79,19 +84,26 @@ al final 2 consejos o sugerencias o problemas de calidad y 1 pregunta contundent
     _currentModel = model;
   }
 
+  Map<String, String> _buildHeaders({String? requestId}) {
+    return {
+      'Content-Type': 'application/json',
+      'X-Request-ID': requestId ?? const Uuid().v4(),
+      if (_authToken != null) 'Authorization': 'Bearer $_authToken',
+    };
+  }
+
   Future<String> sendMessage({
     required String sessionId,
     required String prompt,
     File? attachedFile,
     AIModel? specificModel,
     bool? useSearch,
-    void Function(String token)? onLocalToken,
+    void Function(String token)? onToken,
   }) async {
     final modelToUse = specificModel ?? _currentModel;
 
     // ── Inferencia local (Qwen on-device) ────────────────────────────────────
     if (ChatApiService.isLocalModel(modelToUse)) {
-      // Obtener historial para memoria (últimos 10 mensajes)
       final history = await DatabaseService().getMessages(sessionId);
       final recentHistory = history.take(10).toList();
 
@@ -101,12 +113,12 @@ al final 2 consejos o sugerencias o problemas de calidad y 1 pregunta contundent
         systemPrompt: kLocalSystemPrompt,
         history: recentHistory,
         imageFile: attachedFile,
-        onToken: onLocalToken,
+        onToken: onToken,
       );
     }
 
-    // ── Inferencia remota (API) ───────────────────────────────────────────────
-    final Uri uri = Uri.parse('$_baseUrl/chat/');
+    // ── Inferencia remota (SSE streaming) ────────────────────────────────────
+    final Uri streamUri = Uri.parse('$_baseUrl/chat/stream');
     final searchToUse = useSearch ?? _useSearch;
 
     String? fileBase64;
@@ -140,35 +152,77 @@ al final 2 consejos o sugerencias o problemas de calidad y 1 pregunta contundent
     });
 
     try {
-      print("📡 Conectando a: $uri con modelo ${modelToUse.displayName}");
+      print("📡 Conectando a: $streamUri con modelo ${modelToUse.displayName}");
 
-      final timeoutDuration =
-          (modelToUse == AIModel.gpt5High ||
-              modelToUse == AIModel.gemini30Preview)
+      final timeoutDuration = modelToUse == AIModel.gpt54High
           ? const Duration(seconds: 200)
-          : const Duration(seconds: 60);
+          : const Duration(seconds: 90);
 
-      final response = await http
-          .post(uri, headers: {'Content-Type': 'application/json'}, body: body)
-          .timeout(timeoutDuration);
+      final requestId = const Uuid().v4();
+      final request = http.Request('POST', streamUri)
+        ..headers.addAll(_buildHeaders(requestId: requestId))
+        ..body = body;
 
-      if (response.statusCode == 200) {
-        final responseBody = jsonDecode(utf8.decode(response.bodyBytes));
-        return responseBody['reply'] ?? 'Sin respuesta';
-      } else {
-        // Intento de parsear error del backend
-        String msg = 'Error desconocido';
-        try {
-          final errorBody = jsonDecode(utf8.decode(response.bodyBytes));
-          msg = errorBody['detail'] ?? msg;
-        } catch (_) {
-          msg = "Status ${response.statusCode}";
+      final client = http.Client();
+      try {
+        final streamedResponse =
+            await client.send(request).timeout(timeoutDuration);
+
+        if (streamedResponse.statusCode != 200) {
+          final rawBody =
+              await streamedResponse.stream.bytesToString();
+          String msg = 'Error desconocido (${streamedResponse.statusCode})';
+          try {
+            final errorBody = jsonDecode(rawBody);
+            msg = errorBody['detail'] ?? msg;
+          } catch (_) {}
+          throw Exception(msg);
         }
-        throw Exception(msg);
+
+        final StringBuffer lineBuffer = StringBuffer();
+        final StringBuffer fullReply = StringBuffer();
+
+        await for (final chunk
+            in streamedResponse.stream.transform(utf8.decoder)) {
+          lineBuffer.write(chunk);
+          final content = lineBuffer.toString();
+          final lines = content.split('\n');
+
+          // Keep potential incomplete last line in buffer
+          lineBuffer.clear();
+          if (!content.endsWith('\n')) {
+            lineBuffer.write(lines.removeLast());
+          }
+
+          for (final line in lines) {
+            final trimmed = line.trim();
+            if (!trimmed.startsWith('data: ')) continue;
+            final payload = trimmed.substring(6);
+            if (payload == '[DONE]') break;
+            try {
+              final json = jsonDecode(payload) as Map<String, dynamic>;
+              if (json['error'] != null) {
+                throw Exception(json['error'].toString());
+              }
+              final delta = json['delta'] as String? ?? '';
+              if (delta.isNotEmpty) {
+                onToken?.call(delta);
+                fullReply.write(delta);
+              }
+            } catch (e) {
+              if (e is Exception) rethrow;
+              // Ignore JSON parse errors on incomplete chunks
+            }
+          }
+        }
+
+        final result = fullReply.toString();
+        return result.isEmpty ? 'Sin respuesta' : result;
+      } finally {
+        client.close();
       }
     } catch (e) {
       print("❌ Error API: $e");
-      // Mensaje amigable para SocketException
       if (e.toString().contains("SocketException")) {
         throw Exception(
           "No se pudo conectar al servidor. Asegúrate de que Docker esté corriendo y el puerto 8005 sea accesible.",
